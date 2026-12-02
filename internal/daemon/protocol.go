@@ -181,4 +181,41 @@ func Probe(ctx context.Context, address string) (Status, error) {
 	err := (Remote{Address: address}).Call(ctx, "status", core.Request{}, &status)
 	return status, err
 }
+
+// Stream requests a live frame feed for one task's pane. Unlike sync and
+// input it needs no attach lease: frames are strictly read-only, so a browser
+// can watch a project while a desktop TUI stays attached. The connection
+// stays open until the context is canceled, fn returns false, or the server
+// closes the stream.
+func (r Remote) Stream(ctx context.Context, taskID int64, fn func(term.Frame) bool) error {
+	conn, err := dial(ctx, r.Address)
+	if err != nil {
+		return fmt.Errorf("connect to Maestro daemon: %w", err)
+	}
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
+	if err = encode(conn, request{Version: ProtocolVersion, Method: "stream", Args: core.Request{TaskID: taskID}}); err != nil {
+		return err
+	}
+	for {
+		var reply response
+		if err = decode(conn, &reply); err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return fmt.Errorf("daemon stream lost: %w", err)
+		}
+		if reply.Error != "" {
+			return errors.New(reply.Error)
+		}
+		var frame term.Frame
+		if err = json.Unmarshal(reply.Data, &frame); err != nil {
+			return fmt.Errorf("decode daemon stream frame: %w", err)
+		}
+		if !fn(frame) {
+			return nil
+		}
+	}
+}
 func connection(ctx context.Context, address string) (net.Conn, error) { return dial(ctx, address) }

@@ -35,3 +35,6 @@ go.work.sum
 # Build output
 /bin/
 /dist/
+
+# Local Go toolchain and caches
+/.go/

@@ -57,7 +57,7 @@ func TestWebProjectLifecycle(t *testing.T) {
 	if status != http.StatusCreated {
 		t.Fatalf("add project: %d %s", status, body)
 	}
-	id := extractJSONNumber(t, body, "id")
+	id := extractID(t, body)
 	idText := strconv.FormatInt(id, 10)
 
 	status, body = request(t, c, http.MethodGet, base+"/api/projects/"+idText, "")
@@ -70,7 +70,7 @@ func TestWebProjectLifecycle(t *testing.T) {
 	if status != http.StatusCreated || strings.Contains(body, "warning") {
 		t.Fatalf("create task: %d %s", status, body)
 	}
-	taskID := extractJSONNumber(t, body, "id")
+	taskID := extractID(t, body)
 	prefix := base + "/api/projects/" + idText + "/tasks/" + strconv.FormatInt(taskID, 10)
 
 	// The agent session comes up and prints its banner on the rendered screen.
@@ -115,13 +115,13 @@ func TestWebProjectLifecycle(t *testing.T) {
 	}
 }
 
-// extractJSONNumber pulls a top-level numeric field out of a small JSON body.
-func extractJSONNumber(t *testing.T, body, field string) int64 {
+// extractID pulls the top-level numeric id out of a small JSON body.
+func extractID(t *testing.T, body string) int64 {
 	t.Helper()
-	marker := `"` + field + `":`
+	marker := `"id":`
 	at := strings.Index(body, marker)
 	if at < 0 {
-		t.Fatalf("field %q missing in %s", field, body)
+		t.Fatalf("id missing in %s", body)
 	}
 	rest := body[at+len(marker):]
 	end := 0
@@ -130,7 +130,7 @@ func extractJSONNumber(t *testing.T, body, field string) int64 {
 	}
 	value, err := strconv.ParseInt(rest[:end], 10, 64)
 	if err != nil {
-		t.Fatalf("field %q in %s: %v", field, body, err)
+		t.Fatalf("id in %s: %v", body, err)
 	}
 	return value
 }

@@ -68,9 +68,12 @@ maestro service stop                   # agents save their history first
 
 - The web app runs each project inside the server process, like a project
   daemon: the desktop TUI can attach to the same project while the web app is
-  serving. If an older daemon already owns the project, the web app still
-  lists tasks and runs workflows, but live terminal control stays with the
-  daemon until it is stopped with `maestro daemon stop`.
+  serving. If a daemon already owns the project, the web app attaches while
+  browser terminals are open (the TUI can re-attach afterwards) and shows a
+  read-only terminal while a desktop TUI holds the lease.
+- Sessions are live xterm.js terminals: keystrokes, model pickers and other
+  interactive agent UIs work in the browser. The terminal assets are embedded
+  in the binary (vendored under `internal/web/static/vendor`).
 - Binding anything other than the loopback interface (for example
   `--host 0.0.0.0`) requires a password. A random password is generated at
   startup and printed exactly once in the CLI output; store it immediately,

@@ -21,22 +21,24 @@ type Snapshot struct {
 	InputError     error `json:"-"`
 	HasOutput      bool
 	MouseReporting bool
+	Cols, Rows     int
 }
 
 type Pane struct {
-	remote    RemotePane
-	mu        sync.Mutex
-	pty       xpty.Pty
-	emu       Emulator
-	cmd       *exec.Cmd
-	activity  Activity
-	done      chan struct{}
-	dirty     chan struct{}
-	exitCode  int
-	stop      sync.Once
-	kill      func()
-	input     *inputQueue
-	hasOutput bool
+	remote     RemotePane
+	mu         sync.Mutex
+	pty        xpty.Pty
+	emu        Emulator
+	cmd        *exec.Cmd
+	activity   Activity
+	done       chan struct{}
+	dirty      chan struct{}
+	exitCode   int
+	stop       sync.Once
+	kill       func()
+	input      *inputQueue
+	hasOutput  bool
+	cols, rows int
 }
 
 func Start(cmd *exec.Cmd, cols, rows int, idle time.Duration, hints []string, prompts ...PromptDetector) (*Pane, error) {
@@ -44,7 +46,7 @@ func Start(cmd *exec.Cmd, cols, rows int, idle time.Duration, hints []string, pr
 	if err != nil {
 		return nil, err
 	}
-	p := &Pane{pty: pt, cmd: cmd, done: make(chan struct{}), dirty: make(chan struct{}, 1), activity: Activity{State: Starting, IdleAfter: idle, Hints: hints}}
+	p := &Pane{pty: pt, cmd: cmd, done: make(chan struct{}), dirty: make(chan struct{}, 1), activity: Activity{State: Starting, IdleAfter: idle, Hints: hints}, cols: max(1, cols), rows: max(1, rows)}
 	if len(prompts) > 0 {
 		p.activity.Prompts = prompts[0]
 	}
@@ -153,7 +155,7 @@ func (p *Pane) Snapshot(render bool) Snapshot {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.activity.Tick(time.Now())
-	s := Snapshot{State: p.activity.State, Revision: p.activity.Revision, Title: p.emu.Title(), ExitCode: p.exitCode, InputError: p.input.Err(), HasOutput: p.hasOutput, MouseReporting: p.emu.MouseReporting()}
+	s := Snapshot{State: p.activity.State, Revision: p.activity.Revision, Title: p.emu.Title(), ExitCode: p.exitCode, InputError: p.input.Err(), HasOutput: p.hasOutput, MouseReporting: p.emu.MouseReporting(), Cols: p.cols, Rows: p.rows}
 	if render {
 		s.Screen = p.emu.Render()
 		s.X, s.Y, s.CursorVisible = p.emu.Cursor()
@@ -177,12 +179,31 @@ func (p *Pane) Resize(cols, rows int) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.emu.Resize(max(1, cols), max(1, rows))
+	p.cols, p.rows = max(1, cols), max(1, rows)
 	select {
 	case <-p.done:
 		return nil
 	default:
 		return p.pty.Resize(max(1, cols), max(1, rows))
 	}
+}
+
+// Write sends raw terminal input bytes (keystroke encodings, paste payloads,
+// mouse reports) straight to the agent's PTY. Browser terminals translate
+// keys on the client, so their input arrives already wire-encoded; the
+// emulator never sees inbound bytes and needs no changes.
+func (p *Pane) Write(data string) {
+	if p.remote != nil {
+		p.remote.Write(data)
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.activity.State == Exited || p.activity.State == Crashed {
+		return
+	}
+	p.activity.Interact(time.Now())
+	_, _ = p.input.Write([]byte(data))
 }
 
 func (p *Pane) Key(k uv.Key, release bool) {
@@ -292,6 +313,7 @@ type RemotePane interface {
 	Resize(int, int) error
 	Key(uv.Key, bool)
 	Paste(string)
+	Write(string)
 	Mouse(uv.Mouse, bool, bool)
 	Stop()
 }

@@ -4,15 +4,26 @@ const state = {
   authRequired: false,
   authed: false,
   projects: [],
-  project: null,     // projectDetailView
+  project: null,
   tasks: [],
-  task: null,        // store.Task
-  output: null,      // last outputView
-  lastRevision: -1,
-  timers: { tasks: 0, output: 0 },
+  task: null,
+  timers: { tasks: 0 },
   agents: [],
   defaultAgent: "",
-  sending: false,
+};
+
+// Live terminal session state for the open task.
+const termState = {
+  inst: null,
+  fit: null,
+  ws: null,
+  observer: null,
+  interactive: false,
+  taskId: 0,
+  notice: "",
+  agentState: "",
+  retry: 0,
+  stopped: true,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -60,8 +71,6 @@ function post(path, payload) {
   return api(path, { method: "POST", body: payload === undefined ? "{}" : JSON.stringify(payload) });
 }
 
-// ---------- views ----------
-
 function show(id) {
   for (const view of ["loginView", "projectsView", "projectView"]) {
     $(view).classList.toggle("hidden", view !== id);
@@ -72,35 +81,29 @@ function show(id) {
 function showLogin() {
   state.authed = false;
   $("logoutBtn").classList.add("hidden");
+  destroyTerminal();
   show("loginView");
   setTimeout(() => $("password").focus(), 50);
 }
 
-function showProjects() {
-  state.project = null;
-  state.task = null;
-  $("crumb").textContent = "Maestro";
-  $("logoutBtn").classList.toggle("hidden", !state.authed);
-  show(state.projects.length ? "projectView" : "projectsView");
-  if (state.projects.length) renderProjects();
+function baseName(path) {
+  const parts = path.split("/");
+  return parts[parts.length - 1] || path;
 }
-
-// ---------- projects ----------
 
 function renderProjects() {
   const list = $("projectList");
   list.textContent = "";
   for (const project of state.projects) {
     const active = state.project && state.project.id === project.id;
-    const item = el("li", {
+    list.append(el("li", {
       class: active ? "active" : "",
       onclick: () => { closeDrawer(); selectProject(project.id); },
       role: "button", tabindex: "0",
     },
       el("span", { class: "dot" + (project.open ? " on" : "") }),
       el("span", { class: "name" }, project.root),
-    );
-    list.append(item);
+    ));
   }
 }
 
@@ -110,6 +113,7 @@ async function loadProjects() {
 }
 
 async function selectProject(id) {
+  destroyTerminal();
   try {
     state.project = await api("/api/projects/" + id);
   } catch (err) {
@@ -117,7 +121,6 @@ async function selectProject(id) {
     return;
   }
   state.task = null;
-  state.output = null;
   $("crumb").textContent = baseName(state.project.root);
   $("projectTitle").textContent = baseName(state.project.root);
   const notice = $("projectNotice");
@@ -137,24 +140,13 @@ async function selectProject(id) {
   scheduleTaskPolling();
 }
 
-function baseName(path) {
-  const parts = path.split("/");
-  return parts[parts.length - 1] || path;
-}
-
 function renderNewSessionForm() {
   const select = $("sessionAgent");
   select.textContent = "";
   const names = state.agents.length ? state.agents : ["default"];
-  for (const name of names) {
-    select.append(el("option", { value: name }, name));
-  }
-  if (state.defaultAgent && names.includes(state.defaultAgent)) {
-    select.value = state.defaultAgent;
-  }
+  for (const name of names) select.append(el("option", { value: name }, name));
+  if (state.defaultAgent && names.includes(state.defaultAgent)) select.value = state.defaultAgent;
 }
-
-// ---------- drawer ----------
 
 function closeDrawer() {
   $("sidebar").classList.remove("open");
@@ -172,21 +164,15 @@ function toggleDrawer() {
 // ---------- tasks ----------
 
 function lifecycleBadge(task) {
-  const map = {
-    new: "accent", active: "accent", pushed: "warn", pr_open: "accent",
-    merged: "ok", closed: "bad", archived: "", "": "",
-  };
+  const map = { new: "accent", active: "accent", pushed: "warn", pr_open: "accent", merged: "ok", closed: "bad", archived: "" };
   const label = task.lifecycle || "new";
-  const cls = map[label] !== undefined ? map[label] : "";
-  return el("span", { class: "badge " + cls }, label.replace("_", " "));
+  return el("span", { class: "badge " + (map[label] !== undefined ? map[label] : "") }, label.replace("_", " "));
 }
 
 function prBadges(task) {
   const badges = [];
   if (task.pr_number) {
-    badges.push(el("a", {
-      class: "badge accent", href: task.pr_url, target: "_blank", rel: "noreferrer",
-    }, "PR #" + task.pr_number));
+    badges.push(el("a", { class: "badge accent", href: task.pr_url, target: "_blank", rel: "noreferrer" }, "PR #" + task.pr_number));
     if (task.pr_state) badges.push(el("span", { class: "badge " + (task.pr_state === "open" ? "accent" : task.pr_state === "merged" ? "ok" : "bad") }, task.pr_state));
   }
   if (task.ci_state) badges.push(el("span", { class: "badge " + (task.ci_state === "success" ? "ok" : task.ci_state === "failure" ? "bad" : "") }, "CI " + task.ci_state));
@@ -198,19 +184,18 @@ function renderTasks() {
   const list = $("taskList");
   list.textContent = "";
   if (!state.tasks.length) {
-    list.append(el("li", { class: "muted", style: "cursor:default" }, "No sessions yet. Create one to start."));
+    list.append(el("li", { class: "muted", style: "cursor:default;justify-content:center" }, "No sessions yet."));
   }
   for (const task of state.tasks) {
     const badges = el("span", { class: "badges", style: "margin:0" }, lifecycleBadge(task), ...prBadges(task));
-    const item = el("li", {
+    list.append(el("li", {
       class: state.task && state.task.id === task.id ? "active" : "",
       onclick: () => openDetail(task),
       role: "button", tabindex: "0",
     },
       el("span", { class: "name" }, task.title),
       badges,
-    );
-    list.append(item);
+    ));
   }
 }
 
@@ -239,31 +224,46 @@ function scheduleTaskPolling() {
   state.timers.tasks = setInterval(() => {
     if (document.hidden || !state.project) return;
     loadTasks();
-  }, 2000);
+  }, 2500);
 }
 
 // ---------- task detail ----------
 
-async function openDetail(task) {
+function openDetail(task) {
   state.task = task;
-  state.output = null;
-  state.lastRevision = -1;
   const detail = $("taskDetailPane");
   detail.classList.toggle("hidden", !task);
   renderTasks();
-  if (!task) return;
+  if (!task) {
+    destroyTerminal();
+    return;
+  }
   renderDetailHead();
   renderActions();
   $("historyView").textContent = "";
-  try {
-    const lines = await api("/api/projects/" + state.project.id + "/tasks/" + task.id + "/scrollback");
-    state.scrollback = lines && lines.lines ? lines.lines : [];
-  } catch {
-    state.scrollback = [];
+  openTerminal(task);
+  requestAnimationFrame(() => fitTerminal());
+}
+
+function setAgentState(agentState) {
+  termState.agentState = agentState || "";
+  paintAgentBadge();
+}
+
+function paintAgentBadge() {
+  const badges = $("taskBadges");
+  let badge = document.getElementById("agentStateBadge");
+  if (!termState.agentState) {
+    if (badge) badge.remove();
+    return;
   }
-  await pollOutput(true);
-  scheduleOutputPolling();
-  requestAnimationFrame(resizeTerminal);
+  if (!badge) {
+    badge = el("span", { id: "agentStateBadge" });
+    badges.append(badge);
+  }
+  const kind = termState.agentState === "done" ? "ok" : termState.agentState === "needs_input" ? "warn" : "accent";
+  badge.className = "badge " + kind;
+  badge.textContent = termState.agentState.replace("_", " ");
 }
 
 function renderDetailHead() {
@@ -272,18 +272,20 @@ function renderDetailHead() {
   $("taskTitle").textContent = task.title;
   const badges = $("taskBadges");
   badges.textContent = "";
-  badges.append(lifecycleBadge(task), el("span", { class: "badge" }, task.agent), ...prBadges(task));
-  if (state.output && state.output.attached && state.output.state) {
-    const kind = state.output.state === "done" ? "ok" : state.output.state === "needs_input" ? "warn" : "accent";
-    badges.append(el("span", { class: "badge " + kind }, state.output.state.replace("_", " ")));
-  }
+  badges.append(lifecycleBadge(task), el("span", { class: "badge plain" }, task.agent), ...prBadges(task));
+  paintAgentBadge();
   const warning = $("taskWarning");
-  if (state.output && state.output.error) {
-    warning.textContent = state.output.error;
+  if (termState.notice) {
+    warning.textContent = termState.notice;
     warning.classList.remove("hidden");
   } else {
     warning.classList.add("hidden");
   }
+}
+
+function showTaskNotice(notice) {
+  termState.notice = notice || "";
+  renderDetailHead();
 }
 
 function renderActions() {
@@ -322,140 +324,209 @@ function renderActions() {
   }
 }
 
-function scheduleOutputPolling() {
-  clearInterval(state.timers.output);
-  state.timers.output = setInterval(() => {
-    if (document.hidden || !state.task) return;
-    pollOutput(false);
-  }, 800);
-}
+// ---------- live terminal (xterm.js over WebSocket) ----------
 
-async function pollOutput(force) {
-  const task = state.task;
-  if (!task || !state.project) return;
-  let out;
-  try {
-    out = await api("/api/projects/" + state.project.id + "/tasks/" + task.id + "/output");
-  } catch (err) {
-    out = { attached: false, error: err.message };
-  }
-  if (state.task !== task) return;
-  state.output = out;
-  if (out.revision !== state.lastRevision || force) {
-    state.lastRevision = out.revision;
-    renderTerminal(out);
-  }
-  renderDetailHead();
-}
-
-
-// ---------- terminal rendering ----------
-
-const ANSI_RE = /\x1b\[([0-9;]*)m/g;
-
-// ansiToNodes converts SGR color sequences into styled spans; everything else
-// is plain text. All text is inserted via textContent, so it stays inert.
-function ansiToNodes(text) {
-  const frag = document.createDocumentFragment();
-  let span = document.createElement("span");
-  const classes = new Set();
-  const flush = () => {
-    if (span.textContent) {
-      span.className = [...classes].join(" ");
-      frag.append(span);
-    }
-    span = document.createElement("span");
-  };
-  let last = 0;
-  text.replace(ANSI_RE, (match, codes, offset) => {
-    span.append(document.createTextNode(text.slice(last, offset)));
-    last = offset + match.length;
-    const parts = codes === "" ? ["0"] : codes.split(";");
-    for (const code of parts) {
-      const n = parseInt(code, 10) || 0;
-      if (n === 0) classes.clear();
-      else if (n === 1) classes.add("b");
-      else if (n === 4) classes.add("u");
-      else if ((n >= 30 && n <= 37) || (n >= 90 && n <= 97)) classes.add("fg-" + n);
-      else if (n === 39) {
-        for (let i = 30; i <= 37; i++) classes.delete("fg-" + i);
-        for (let i = 90; i <= 97; i++) classes.delete("fg-" + i);
-      }
-      // background and other sequences are ignored
-    }
-    flush();
-    return match;
-  });
-  span.append(document.createTextNode(text.slice(last)));
-  flush();
-  return frag;
-}
-
-function renderTerminal(out) {
-  const pre = $("terminal");
-  const atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
-  pre.textContent = "";
-  if (!out.attached) {
-    pre.append(el("span", { class: "muted" }, out.error || "agent is not running"));
+function openTerminal(task) {
+  destroyTerminal();
+  const container = $("terminal");
+  if (!window.Terminal || !window.FitAddon) {
+    container.textContent = "Terminal assets failed to load.";
     return;
   }
-  if (state.scrollback && state.scrollback.length) {
-    for (const line of state.scrollback) {
-      pre.append(ansiToNodes(line), document.createTextNode("\n"));
+  termState.taskId = task.id;
+  termState.stopped = false;
+  termState.interactive = false;
+  termState.notice = "";
+  termState.agentState = "";
+  container.textContent = "";
+  const inst = new Terminal({
+    cursorBlink: true,
+    fontSize: 13,
+    lineHeight: 1.25,
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+    scrollback: 5000,
+    convertEol: false,
+    theme: {
+      background: "#0a0c10",
+      foreground: "#d6dbe6",
+      cursor: "#9d8bff",
+      cursorAccent: "#0a0c10",
+      selectionBackground: "rgba(124, 108, 255, .35)",
+      black: "#3b4252", red: "#f87171", green: "#4ade80", yellow: "#fbbf24",
+      blue: "#60a5fa", magenta: "#c084fc", cyan: "#22d3ee", white: "#e5e7eb",
+      brightBlack: "#6b7280", brightRed: "#fca5a5", brightGreen: "#86efac", brightYellow: "#fde68a",
+      brightBlue: "#93c5fd", brightMagenta: "#d8b4fe", brightCyan: "#67e8f9", brightWhite: "#f9fafb",
+    },
+  });
+  const fit = new FitAddon.FitAddon();
+  inst.loadAddon(fit);
+  inst.open(container);
+  termState.inst = inst;
+  termState.fit = fit;
+  inst.onData((data) => {
+    if (termState.interactive && wsOpen()) termState.ws.send(JSON.stringify({ type: "input", data }));
+  });
+  inst.onResize(({ cols, rows }) => {
+    if (termState.interactive && wsOpen()) termState.ws.send(JSON.stringify({ type: "resize", cols, rows }));
+  });
+  termState.observer = new ResizeObserver(() => {
+    if (termState.interactive) fitTerminal();
+  });
+  termState.observer.observe(container);
+  container.addEventListener("mousedown", () => inst.focus());
+  connectTerminal(task.id);
+  requestAnimationFrame(() => {
+    fitTerminal();
+    inst.focus();
+  });
+}
+
+function destroyTerminal() {
+  termState.stopped = true;
+  termState.interactive = false;
+  if (termState.ws) {
+    termState.ws.onclose = null;
+    try { termState.ws.close(); } catch { /* already closed */ }
+    termState.ws = null;
+  }
+  if (termState.observer) {
+    termState.observer.disconnect();
+    termState.observer = null;
+  }
+  if (termState.inst) {
+    try { termState.inst.dispose(); } catch { /* already disposed */ }
+    termState.inst = null;
+    termState.fit = null;
+  }
+  termState.taskId = 0;
+  termState.notice = "";
+  termState.agentState = "";
+}
+
+function wsOpen() {
+  return termState.ws && termState.ws.readyState === WebSocket.OPEN;
+}
+
+function connectTerminal(taskId) {
+  const proto = location.protocol === "https:" ? "wss://" : "ws://";
+  const ws = new WebSocket(proto + location.host + "/api/projects/" + state.project.id + "/tasks/" + taskId + "/stream");
+  termState.ws = ws;
+  ws.onopen = () => { termState.retry = 0; };
+  ws.onmessage = (ev) => {
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch { return; }
+    handleStreamMessage(taskId, msg);
+  };
+  ws.onclose = () => {
+    termState.ws = null;
+    if (termState.taskId !== taskId || termState.stopped) return;
+    termState.retry++;
+    const delay = Math.min(5000, 400 * Math.pow(2, termState.retry));
+    setTimeout(() => {
+      if (termState.taskId === taskId && !termState.stopped) connectTerminal(taskId);
+    }, delay);
+  };
+  ws.onerror = () => { try { ws.close(); } catch { /* ignore */ } };
+}
+
+function toCRLF(text) {
+  return text.replace(/\r\n/g, "\n").replace(/\n/g, "\r\n");
+}
+
+function handleStreamMessage(taskId, msg) {
+  if (termState.taskId !== taskId) return;
+  if (msg.type === "hello") {
+    termState.interactive = !!msg.interactive;
+    showTaskNotice(msg.notice);
+    if (termState.interactive) fitTerminal();
+    return;
+  }
+  if (msg.type === "error") {
+    termState.stopped = true;
+    showTaskNotice(msg.error);
+    toast(msg.error, "bad");
+    return;
+  }
+  if (msg.type !== "frame" || !msg.frame) return;
+  applyFrame(msg.frame);
+}
+
+function applyFrame(f) {
+  const term = termState.inst;
+  if (!term) return;
+  if (f.cols && f.rows && (term.cols !== f.cols || term.rows !== f.rows)) {
+    term.resize(f.cols, f.rows);
+  }
+  if (f.mode === "append") {
+    if (f.scroll > 0) {
+      term.write("\x1b[" + f.rows + ";1H");
+      term.write("\n".repeat(f.scroll));
+      if (f.lines && f.lines.length) {
+        term.write("\x1b[" + (f.rows - f.scroll + 1) + ";1H");
+        for (const line of f.lines) term.write(toCRLF(line) + "\r\n");
+      }
     }
-    pre.append(ansiToNodes("[2m~ current screen ~[0m"), document.createTextNode("\n"));
+    term.write("\x1b[" + f.rows + ";1H\x1b[2K" + toCRLF(f.bottom));
+  } else {
+    // "init" and "full" repaint the whole viewport.
+    if (f.mode === "init" && f.scrollback && f.scrollback.length) {
+      term.write(f.scrollback.join("\r\n") + "\r\n");
+      term.write("\r\n".repeat(Math.max(1, term.rows)));
+    }
+    term.write("\x1b[H\x1b[2J");
+    term.write(toCRLF(f.screen));
   }
-  pre.append(ansiToNodes(out.screen || ""));
-  if (out.cursor) {
-    // A block cursor marker keeps the prompt feel without a full emulator.
-    pre.append(document.createTextNode("\u2588"));
+  if (f.cursor) {
+    term.write("\x1b[" + (f.y + 1) + ";" + (f.x + 1) + "H\x1b[?25h");
+  } else {
+    term.write("\x1b[?25l");
   }
-  if (atBottom) pre.scrollTop = pre.scrollHeight;
+  setAgentState(f.state);
 }
 
-// ---------- resize ----------
-
-function charMetrics() {
-  const probe = el("span", {
-    style: "position:absolute;visibility:hidden;white-space:pre;font:12.5px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;",
-  }, "0".repeat(40));
-  document.body.append(probe);
-  const width = probe.getBoundingClientRect().width / 40 || 7.5;
-  probe.remove();
-  return width;
+function fitTerminal() {
+  if (!termState.inst || !termState.fit || !termState.interactive) return;
+  try { termState.fit.fit(); } catch { /* container may be hidden */ }
 }
 
-let resizeTimer = 0;
-function resizeTerminal() {
-  const pre = $("terminal");
-  const detail = $("taskDetailPane");
-  if (!state.task || detail.classList.contains("hidden")) return;
-  const charW = charMetrics();
-  const lineH = 12.5 * 1.35;
-  const cols = Math.max(20, Math.floor(pre.clientWidth / charW) - 1);
-  const rows = Math.max(8, Math.floor(pre.clientHeight / lineH) - 1);
-  clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => {
-    post("/api/projects/" + state.project.id + "/tasks/" + state.task.id + "/resize", { cols, rows })
-      .catch(() => {});
-  }, 250);
+// ---------- splitter (desktop) ----------
+
+let fitTimer = 0;
+function fitTerminalSoon() {
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(fitTerminal, 120);
 }
 
-window.addEventListener("resize", resizeTerminal);
-
-
-// ---------- composer ----------
-
-async function sendInput(text, submit) {
-  if (!state.task || state.sending) return;
-  state.sending = true;
-  try {
-    await post("/api/projects/" + state.project.id + "/tasks/" + state.task.id + "/input", { text, submit });
-  } catch (err) {
-    toast(err.message, "bad");
-  } finally {
-    state.sending = false;
-  }
+function initSplitter() {
+  const splitter = $("splitter");
+  const pane = $("taskListPane");
+  const saved = localStorage.getItem("maestro.listWidth");
+  if (saved) pane.style.width = parseInt(saved, 10) + "px";
+  let dragging = false;
+  let startX = 0;
+  let startW = 0;
+  splitter.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    startX = e.clientX;
+    startW = pane.offsetWidth;
+    splitter.classList.add("dragging");
+    splitter.setPointerCapture(e.pointerId);
+  });
+  splitter.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const width = Math.min(Math.max(startW + e.clientX - startX, 240), window.innerWidth - 460);
+    pane.style.width = width + "px";
+    fitTerminalSoon();
+  });
+  const stop = () => {
+    if (!dragging) return;
+    dragging = false;
+    splitter.classList.remove("dragging");
+    localStorage.setItem("maestro.listWidth", String(pane.offsetWidth));
+    fitTerminalSoon();
+  };
+  splitter.addEventListener("pointerup", stop);
+  splitter.addEventListener("pointercancel", stop);
 }
 
 // ---------- history ----------
@@ -588,7 +659,7 @@ $("newSessionForm").addEventListener("submit", async (event) => {
     $("sessionBase").value = "";
     if (result && result.warning) toast(result.warning, "bad");
     await loadTasks();
-    await openDetail(result);
+    openDetail(result);
   } catch (err) {
     toast(err.message, "bad");
   } finally {
@@ -599,28 +670,5 @@ $("newSessionForm").addEventListener("submit", async (event) => {
 $("backBtn").addEventListener("click", () => openDetail(null));
 $("historyBtn").addEventListener("click", loadHistory);
 
-$("composer").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const input = $("composerInput");
-  const text = input.value;
-  if (!text.trim()) return;
-  input.value = "";
-  input.style.height = "auto";
-  sendInput(text, true);
-});
-
-$("composerInput").addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-    event.preventDefault();
-    $("composer").requestSubmit();
-  }
-});
-
-$("composerInput").addEventListener("input", (event) => {
-  const input = event.target;
-  input.style.height = "auto";
-  input.style.height = Math.min(input.scrollHeight, window.innerHeight * 0.4) + "px";
-});
-
+initSplitter();
 boot();
-

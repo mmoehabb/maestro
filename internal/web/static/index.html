@@ -5,14 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>Maestro</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%236c5ce7'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237c6cff'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/vendor/xterm.min.css">
 <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
 <div id="app">
   <header id="topbar">
     <button id="menuBtn" class="icon-btn" aria-label="Toggle projects" aria-expanded="false">&#9776;</button>
-    <div id="crumb" class="crumb">Maestro</div>
+    <div class="brand"><span class="brand-mark">M</span><span>Maestro</span></div>
+    <div id="crumb" class="crumb"></div>
     <button id="logoutBtn" class="ghost hidden">Sign out</button>
   </header>
 
@@ -33,6 +35,7 @@
     <main id="main">
       <section id="loginView" class="view hidden">
         <form id="loginForm" class="login-card">
+          <div class="brand-mark large">M</div>
           <h1>Maestro</h1>
           <p class="muted">Enter the password shown when the server started.</p>
           <input id="password" type="password" autocomplete="current-password" placeholder="Password" required>
@@ -43,6 +46,7 @@
 
       <section id="projectsView" class="view hidden">
         <div class="empty">
+          <div class="brand-mark large muted-mark">M</div>
           <h2>No projects yet</h2>
           <p class="muted">Add a Git repository directory to start working with your agents.</p>
         </div>
@@ -70,6 +74,8 @@
           <ul id="taskList" class="list"></ul>
         </div>
 
+        <div id="splitter" aria-hidden="true"></div>
+
         <div id="taskDetailPane" class="hidden">
           <div class="pane-head">
             <button id="backBtn" class="icon-btn" aria-label="Back to sessions">&#8592;</button>
@@ -79,12 +85,8 @@
           <div id="taskActions" class="actions"></div>
           <p id="taskWarning" class="notice hidden"></p>
           <div id="terminalWrap">
-            <pre id="terminal" tabindex="0" aria-label="Agent terminal"></pre>
+            <div id="terminal" aria-label="Agent terminal"></div>
           </div>
-          <form id="composer" class="composer">
-            <textarea id="composerInput" rows="1" placeholder="Message the agent&#8230;"></textarea>
-            <button id="sendBtn" class="primary" type="submit">Send</button>
-          </form>
           <div class="pane-head sub">
             <h3>History</h3>
             <button id="historyBtn" class="small-btn" type="button">Refresh</button>
@@ -97,6 +99,8 @@
 
   <div id="toasts" aria-live="polite"></div>
 </div>
+<script src="/assets/vendor/xterm.min.js"></script>
+<script src="/assets/vendor/xterm-addon-fit.min.js"></script>
 <script src="/assets/app.js"></script>
 </body>
 </html>

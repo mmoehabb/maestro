@@ -124,7 +124,7 @@ func (s *Server) projectDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	agents, fallback := handle.Agents()
 	writeJSON(w, http.StatusOK, projectDetailView{
-		Project: row, Open: handle.runtime != nil, Notice: handle.Notice(),
+		Project: row, Open: handle.Live(), Notice: handle.Notice(),
 		Agents: agents, DefaultAgent: fallback, Tasks: tasks,
 	})
 }

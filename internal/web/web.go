@@ -36,6 +36,17 @@ type Server struct {
 	projects  *registry
 	mux       *http.ServeMux
 	closeOnce sync.Once
+	ctx       context.Context
+	cancel    context.CancelFunc
+	ctxOnce   sync.Once
+}
+
+// context returns the server's lifetime context for long-lived connections.
+func (s *Server) context() context.Context {
+	if s.ctx == nil {
+		return context.Background()
+	}
+	return s.ctx
 }
 
 // New builds the web server over the given data directory.
@@ -65,6 +76,7 @@ func (s *Server) AddDirectory(ctx context.Context, dir string) (store.Project, e
 // Serve accepts connections until the context is cancelled or the listener
 // fails, then shuts down gracefully and releases every project.
 func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
+	s.ctxOnce.Do(func() { s.ctx, s.cancel = context.WithCancel(ctx) })
 	srv := &http.Server{Handler: s.mux, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(listener) }()
@@ -91,6 +103,9 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 // Close releases every open project and the shared store. Safe to call twice.
 func (s *Server) Close() {
 	s.closeOnce.Do(func() {
+		if s.cancel != nil {
+			s.cancel()
+		}
 		s.projects.closeAll()
 		_ = s.store.Close()
 	})
@@ -114,6 +129,7 @@ func (s *Server) routes() {
 	mux.HandleFunc("GET /api/projects/{id}/tasks", s.protect(s.listTasks))
 	mux.HandleFunc("POST /api/projects/{id}/tasks", s.protect(s.createTask))
 	mux.HandleFunc("GET /api/projects/{id}/tasks/{task}/output", s.protect(s.taskOutput))
+	mux.HandleFunc("GET /api/projects/{id}/tasks/{task}/stream", s.protect(s.taskStream))
 	mux.HandleFunc("GET /api/projects/{id}/tasks/{task}/scrollback", s.protect(s.taskScrollback))
 	mux.HandleFunc("GET /api/projects/{id}/tasks/{task}/history", s.protect(s.taskHistory))
 	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/input", s.protect(s.taskInput))

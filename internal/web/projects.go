@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -76,22 +77,36 @@ func (r *registry) closeAll() {
 }
 
 // Project owns one repository's runtime inside the web server process. When an
-// external daemon already owns the project the handle degrades to observe
-// mode: tasks and workflows stay available, but live terminal access stays
-// with the daemon's attached TUI.
+// external daemon already owns the project, the web attaches to it while
+// browsers watch (taking the daemon lease) and falls back to read-only
+// daemon streams when a desktop TUI holds the lease.
 type Project struct {
 	ID      int64
 	Root    string
 	service *core.TaskService
 	runtime *core.Runtime
 	server  *daemon.Server
+	address string
 	notice  string
 
-	mu     sync.Mutex
-	done   chan struct{}
-	closed bool
-	cancel context.CancelFunc
+	mu          sync.Mutex
+	done        chan struct{}
+	closed      bool
+	cancel      context.CancelFunc
+	client      *daemon.Client
+	clientDone  chan struct{}
+	clientPanes map[int64]*term.Pane
+	streamRefs  int
 }
+
+// streamMode describes how a browser terminal connects to a task's agent.
+type streamMode int
+
+const (
+	streamLocal    streamMode = iota // the web server owns the runtime
+	streamClient                     // the web server holds the daemon lease
+	streamReadOnly                   // a desktop TUI holds the lease; view only
+)
 
 func newProject(ctx context.Context, id int64, root string, paths config.Paths) (*Project, error) {
 	service, err := app.Open(ctx, root, paths)
@@ -99,9 +114,12 @@ func newProject(ctx context.Context, id int64, root string, paths config.Paths) 
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	p := &Project{ID: id, Root: root, service: service, done: make(chan struct{}), cancel: cancel}
+	p := &Project{ID: id, Root: root, service: service, done: make(chan struct{}), cancel: cancel, clientPanes: map[int64]*term.Pane{}}
+	if address, err := daemon.Endpoint(paths.DataDir, service.Repo.Key()); err == nil {
+		p.address = address
+	}
 	if service.Remote != nil {
-		p.notice = "this project is managed by a running Maestro daemon; run 'maestro daemon stop' in it to control agents from the web app"
+		// Daemon-owned project: browser streams attach on demand.
 		return p, nil
 	}
 	runtime, err := service.OpenRuntime()
@@ -111,10 +129,10 @@ func newProject(ctx context.Context, id int64, root string, paths config.Paths) 
 		return nil, err
 	}
 	p.runtime = runtime
-	if address, err := daemon.Endpoint(paths.DataDir, service.Repo.Key()); err == nil {
+	if p.address != "" {
 		p.server = &daemon.Server{Runtime: runtime, Notifier: notify.Desktop{}}
 		serveErr := make(chan error, 1)
-		go func() { serveErr <- p.server.Serve(ctx, address) }()
+		go func() { serveErr <- p.server.Serve(ctx, p.address) }()
 		go func() {
 			select {
 			case err := <-serveErr:
@@ -178,14 +196,109 @@ func (p *Project) pane(taskID int64) *term.Pane {
 // EnsureStarted launches or resumes the task's agent and returns its pane.
 func (p *Project) EnsureStarted(task store.Task) (*term.Pane, error) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if p.closed {
+		p.mu.Unlock()
 		return nil, fmt.Errorf("project is shutting down")
 	}
-	if p.runtime == nil {
-		return nil, fmt.Errorf("%s", p.notice)
+	if p.runtime != nil {
+		p.mu.Unlock()
+		return p.runtime.EnsureStarted(task, defaultCols, defaultRows)
 	}
-	return p.runtime.EnsureStarted(task, defaultCols, defaultRows)
+	client := p.client
+	p.mu.Unlock()
+	if client == nil {
+		return nil, fmt.Errorf("%s", p.Notice())
+	}
+	pane, err := client.Start(task, defaultCols, defaultRows, false)
+	if err != nil {
+		return nil, err
+	}
+	p.trackPane(task.ID, pane)
+	return pane, nil
+}
+
+func (p *Project) trackPane(taskID int64, pane *term.Pane) {
+	p.mu.Lock()
+	p.clientPanes[taskID] = pane
+	p.mu.Unlock()
+}
+
+// attachedPane returns the tracked daemon-client pane for a task.
+func (p *Project) attachedPane(taskID int64) *term.Pane {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.clientPanes[taskID]
+}
+
+// Live reports whether the web server can reach a running agent right now:
+// it owns the runtime or holds the daemon lease.
+func (p *Project) Live() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.runtime != nil || p.client != nil
+}
+
+// beginStream prepares live streaming for a task. Projects with an in-process
+// runtime stream directly; daemon-owned projects attach while browsers watch
+// (taking the daemon lease) and fall back to a read-only daemon stream when a
+// desktop TUI holds the lease. Every stream that begins must call
+// releaseStream when it finishes.
+func (p *Project) beginStream(ctx context.Context, task store.Task) (*term.Pane, streamMode, string) {
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
+		return nil, streamReadOnly, "project is shutting down"
+	}
+	if p.runtime != nil {
+		p.mu.Unlock()
+		return p.pane(task.ID), streamLocal, ""
+	}
+	if p.client != nil {
+		p.streamRefs++
+		client := p.client
+		p.mu.Unlock()
+		pane, err := client.Start(task, defaultCols, defaultRows, false)
+		if err != nil {
+			p.releaseStream()
+			return nil, streamReadOnly, err.Error()
+		}
+		p.trackPane(task.ID, pane)
+		return pane, streamClient, ""
+	}
+	p.mu.Unlock()
+
+	client, err := daemon.Attach(ctx, p.address)
+	if err != nil {
+		return nil, streamReadOnly, attachNotice(err)
+	}
+	p.mu.Lock()
+	if p.client != nil {
+		// A concurrent begin attached first; discard the duplicate lease.
+		p.streamRefs++
+		winner := p.client
+		p.mu.Unlock()
+		_ = client.Close()
+		pane, err := winner.Start(task, defaultCols, defaultRows, false)
+		if err != nil {
+			p.releaseStream()
+			return nil, streamReadOnly, err.Error()
+		}
+		p.trackPane(task.ID, pane)
+		return pane, streamClient, ""
+	}
+	p.client = client
+	p.clientDone = make(chan struct{})
+	done := p.clientDone
+	p.streamRefs = 1
+	p.mu.Unlock()
+	p.startClientPump(client, done)
+	pane, err := client.Start(task, defaultCols, defaultRows, false)
+	if err != nil {
+		p.releaseStream()
+		return nil, streamReadOnly, err.Error()
+	}
+	p.trackPane(task.ID, pane)
+	return pane, streamClient, ""
 }
 
 // Agents lists configured agent identifiers and the default agent.
@@ -196,6 +309,78 @@ func (p *Project) Agents() ([]string, string) {
 	}
 	sort.Strings(names)
 	return names, p.service.Config.DefaultAgent
+}
+
+// startClientPump drains the attached client's event stream: it keeps pane
+// views fresh and detaches when the daemon connection is lost.
+func (p *Project) startClientPump(client *daemon.Client, done chan struct{}) {
+	go func() {
+		for {
+			select {
+			case <-done:
+				return
+			case <-p.done:
+				return
+			case ev, ok := <-client.EventStream():
+				if !ok {
+					return
+				}
+				if ev.Pane != nil && ev.TaskID != 0 {
+					p.trackPane(ev.TaskID, ev.Pane)
+				}
+				if ev.Err != nil {
+					p.detachClient(client, done)
+					return
+				}
+			}
+		}
+	}()
+}
+
+// releaseStream drops one browser stream reference and detaches the daemon
+// client when the last one leaves, freeing the lease for the desktop TUI.
+func (p *Project) releaseStream() {
+	p.mu.Lock()
+	if p.streamRefs > 0 {
+		p.streamRefs--
+	}
+	var client *daemon.Client
+	var done chan struct{}
+	if p.streamRefs == 0 && p.client != nil && !p.closed {
+		client, done = p.client, p.clientDone
+		p.client, p.clientDone = nil, nil
+		p.clientPanes = map[int64]*term.Pane{}
+	}
+	p.mu.Unlock()
+	if client != nil {
+		if done != nil {
+			close(done)
+		}
+		_ = client.Close()
+	}
+}
+
+// detachClient force-releases a lost client connection.
+func (p *Project) detachClient(client *daemon.Client, done chan struct{}) {
+	p.mu.Lock()
+	if p.client != client {
+		p.mu.Unlock()
+		return
+	}
+	p.client = nil
+	p.clientDone = nil
+	p.clientPanes = map[int64]*term.Pane{}
+	p.mu.Unlock()
+	close(done)
+	_ = client.Close()
+}
+
+// attachNotice explains why a browser stream degraded to read-only.
+func attachNotice(err error) string {
+	if strings.Contains(err.Error(), "already attached") {
+		return "the desktop TUI is attached to this project; the terminal is read-only until it detaches (reload to take control)"
+	}
+	return "live terminal unavailable: " + err.Error()
 }
 
 func (p *Project) Create(ctx context.Context, in core.NewTask) (store.Task, error) {
@@ -266,9 +451,17 @@ func (p *Project) Close() {
 		return
 	}
 	p.closed = true
+	client, done := p.client, p.clientDone
+	p.client, p.clientDone = nil, nil
 	p.mu.Unlock()
 	close(p.done)
 	p.cancel()
+	if client != nil {
+		if done != nil {
+			close(done)
+		}
+		_ = client.Close()
+	}
 	if p.runtime != nil {
 		_ = p.runtime.Close()
 	}

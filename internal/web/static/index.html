@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Maestro</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%236c5ce7'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <button id="menuBtn" class="icon-btn" aria-label="Toggle projects" aria-expanded="false">&#9776;</button>
+    <div id="crumb" class="crumb">Maestro</div>
+    <button id="logoutBtn" class="ghost hidden">Sign out</button>
+  </header>
+
+  <div id="shell">
+    <div id="scrim" hidden></div>
+    <nav id="sidebar" aria-label="Projects">
+      <div class="side-head">
+        <span>Projects</span>
+        <button id="addProjectBtn" class="small-btn" type="button">+ Add</button>
+      </div>
+      <form id="addProjectForm" class="add-form hidden">
+        <input id="projectPath" type="text" inputmode="url" placeholder="/path/to/project" autocomplete="off">
+        <button class="small-btn" type="submit">Add</button>
+      </form>
+      <ul id="projectList" class="list"></ul>
+    </nav>
+
+    <main id="main">
+      <section id="loginView" class="view hidden">
+        <form id="loginForm" class="login-card">
+          <h1>Maestro</h1>
+          <p class="muted">Enter the password shown when the server started.</p>
+          <input id="password" type="password" autocomplete="current-password" placeholder="Password" required>
+          <button class="primary" type="submit">Sign in</button>
+          <p id="loginError" class="error hidden"></p>
+        </form>
+      </section>
+
+      <section id="projectsView" class="view hidden">
+        <div class="empty">
+          <h2>No projects yet</h2>
+          <p class="muted">Add a Git repository directory to start working with your agents.</p>
+        </div>
+      </section>
+
+      <section id="projectView" class="view hidden">
+        <div id="taskListPane">
+          <div class="pane-head">
+            <h2 id="projectTitle">Project</h2>
+            <button id="newSessionBtn" class="primary" type="button">New session</button>
+          </div>
+          <p id="projectNotice" class="notice hidden"></p>
+          <form id="newSessionForm" class="card hidden">
+            <input id="sessionTitle" type="text" placeholder="Session title" required autocomplete="off">
+            <div class="row">
+              <select id="sessionAgent" aria-label="Agent"></select>
+              <input id="sessionBase" type="text" placeholder="Base branch (optional)" autocomplete="off">
+            </div>
+            <textarea id="sessionPrompt" rows="3" placeholder="Describe the task (optional)"></textarea>
+            <div class="row">
+              <button class="primary" type="submit">Create</button>
+              <button class="ghost" type="button" id="cancelSessionBtn">Cancel</button>
+            </div>
+          </form>
+          <ul id="taskList" class="list"></ul>
+        </div>
+
+        <div id="taskDetailPane" class="hidden">
+          <div class="pane-head">
+            <button id="backBtn" class="icon-btn" aria-label="Back to sessions">&#8592;</button>
+            <h2 id="taskTitle">Task</h2>
+          </div>
+          <div id="taskBadges" class="badges"></div>
+          <div id="taskActions" class="actions"></div>
+          <p id="taskWarning" class="notice hidden"></p>
+          <div id="terminalWrap">
+            <pre id="terminal" tabindex="0" aria-label="Agent terminal"></pre>
+          </div>
+          <form id="composer" class="composer">
+            <textarea id="composerInput" rows="1" placeholder="Message the agent&#8230;"></textarea>
+            <button id="sendBtn" class="primary" type="submit">Send</button>
+          </form>
+          <div class="pane-head sub">
+            <h3>History</h3>
+            <button id="historyBtn" class="small-btn" type="button">Refresh</button>
+          </div>
+          <div id="historyView" class="history"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toasts" aria-live="polite"></div>
+</div>
+<script src="/assets/app.js"></script>
+</body>
+</html>

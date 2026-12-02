@@ -147,7 +147,7 @@ type Project struct {
 func (s *Store) EnsureProject(ctx context.Context, p Project) (Project, error) {
 	err := s.db.QueryRowContext(ctx, `INSERT INTO projects(root, remote, default_branch, created_at)
 		VALUES(?, ?, ?, ?) ON CONFLICT(root) DO UPDATE SET remote=excluded.remote,
-		default_branch=excluded.default_branch RETURNING id`, p.Root, p.Remote, p.DefaultBranch, time.Now().UnixMilli()).Scan(&p.ID)
+		default_branch=excluded.default_branch, hidden=0 RETURNING id`, p.Root, p.Remote, p.DefaultBranch, time.Now().UnixMilli()).Scan(&p.ID)
 	return p, err
 }
 

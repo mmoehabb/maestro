@@ -12,7 +12,6 @@ const state = {
   defaultAgent: "",
 };
 
-// Live terminal session state for the open task.
 const termState = {
   inst: null,
   fit: null,
@@ -88,16 +87,48 @@ function showLogin() {
 
 function baseName(path) {
   const parts = path.split("/");
-  return parts[parts.length - 1] || path;
+  const name = parts[parts.length - 1];
+  return name || path;
+}
+
+function isFullscreen() {
+  return $("app").classList.contains("fullscreen");
+}
+
+function toggleFullscreen() {
+  if (!state.task) return;
+  const entering = !isFullscreen();
+  $("app").classList.toggle("fullscreen", entering);
+  $("exitFullscreen").classList.toggle("hidden", !entering);
+  if (entering) closeDrawer();
+  requestAnimationFrame(() => fitTerminal());
+}
+
+function exitFullscreen() {
+  if (!isFullscreen()) return;
+  $("app").classList.remove("fullscreen");
+  $("exitFullscreen").classList.add("hidden");
+  requestAnimationFrame(() => fitTerminal());
+}
+
+// ---------- sidebar levels ----------
+
+function showProjectsLevel() {
+  $("projectsLevel").classList.remove("hidden");
+  $("sessionsLevel").classList.add("hidden");
+}
+
+function showSessionsLevel() {
+  $("sessionsLevel").classList.remove("hidden");
+  $("projectsLevel").classList.add("hidden");
 }
 
 function renderProjects() {
   const list = $("projectList");
   list.textContent = "";
   for (const project of state.projects) {
-    const active = state.project && state.project.id === project.id;
     list.append(el("li", {
-      class: active ? "active" : "",
+      class: state.project && state.project.id === project.id ? "active" : "",
       onclick: () => { closeDrawer(); selectProject(project.id); },
       role: "button", tabindex: "0",
     },
@@ -122,17 +153,12 @@ async function selectProject(id) {
   }
   state.task = null;
   $("crumb").textContent = baseName(state.project.root);
-  $("projectTitle").textContent = baseName(state.project.root);
-  const notice = $("projectNotice");
-  if (state.project.notice) {
-    notice.textContent = state.project.notice;
-    notice.classList.remove("hidden");
-  } else {
-    notice.classList.add("hidden");
-  }
+  $("sidebarProject").textContent = baseName(state.project.root);
+  $("sidebarProject").title = state.project.root;
   state.agents = state.project.agents || [];
   state.defaultAgent = state.project.default_agent || "";
   show("projectView");
+  showSessionsLevel();
   renderProjects();
   renderNewSessionForm();
   await loadTasks();
@@ -161,7 +187,7 @@ function toggleDrawer() {
   $("menuBtn").setAttribute("aria-expanded", String(open));
 }
 
-// ---------- tasks ----------
+// ---------- tasks (sidebar sessions) ----------
 
 function lifecycleBadge(task) {
   const map = { new: "accent", active: "accent", pushed: "warn", pr_open: "accent", merged: "ok", closed: "bad", archived: "" };
@@ -184,13 +210,13 @@ function renderTasks() {
   const list = $("taskList");
   list.textContent = "";
   if (!state.tasks.length) {
-    list.append(el("li", { class: "muted", style: "cursor:default;justify-content:center" }, "No sessions yet."));
+    list.append(el("li", { class: "muted", style: "cursor:default" }, "No sessions yet."));
   }
   for (const task of state.tasks) {
     const badges = el("span", { class: "badges", style: "margin:0" }, lifecycleBadge(task), ...prBadges(task));
     list.append(el("li", {
       class: state.task && state.task.id === task.id ? "active" : "",
-      onclick: () => openDetail(task),
+      onclick: () => { openDetail(task); },
       role: "button", tabindex: "0",
     },
       el("span", { class: "name" }, task.title),
@@ -212,7 +238,7 @@ async function loadTasks() {
     const fresh = state.tasks.find((t) => t.id === state.task.id);
     if (fresh) {
       state.task = fresh;
-      renderDetailHead();
+      renderStatusRow();
     } else {
       openDetail(null);
     }
@@ -227,20 +253,21 @@ function scheduleTaskPolling() {
   }, 2500);
 }
 
-// ---------- task detail ----------
+// ---------- detail (status row + terminal) ----------
 
 function openDetail(task) {
   state.task = task;
-  const detail = $("taskDetailPane");
-  detail.classList.toggle("hidden", !task);
+  $("detailView").classList.toggle("hidden", !task);
+  $("emptySession").classList.toggle("hidden", !!task);
   renderTasks();
   if (!task) {
     destroyTerminal();
+    $("crumb").textContent = state.project ? baseName(state.project.root) : "Maestro";
     return;
   }
-  renderDetailHead();
-  renderActions();
-  $("historyView").textContent = "";
+  $("crumb").textContent = baseName(state.project.root) + " / " + task.title;
+  renderStatusRow();
+  closeDrawer();
   openTerminal(task);
   requestAnimationFrame(() => fitTerminal());
 }
@@ -266,7 +293,22 @@ function paintAgentBadge() {
   badge.textContent = termState.agentState.replace("_", " ");
 }
 
-function renderDetailHead() {
+function setDetailNotice(notice) {
+  termState.notice = notice || "";
+  const badges = $("taskBadges");
+  let badge = document.getElementById("noticeBadge");
+  if (!termState.notice) {
+    if (badge) badge.remove();
+    return;
+  }
+  if (!badge) {
+    badge = el("span", { id: "noticeBadge", class: "badge warn" });
+    badges.append(badge);
+  }
+  badge.textContent = termState.notice;
+}
+
+function renderStatusRow() {
   const task = state.task;
   if (!task) return;
   $("taskTitle").textContent = task.title;
@@ -274,53 +316,53 @@ function renderDetailHead() {
   badges.textContent = "";
   badges.append(lifecycleBadge(task), el("span", { class: "badge plain" }, task.agent), ...prBadges(task));
   paintAgentBadge();
-  const warning = $("taskWarning");
-  if (termState.notice) {
-    warning.textContent = termState.notice;
-    warning.classList.remove("hidden");
-  } else {
-    warning.classList.add("hidden");
-  }
+  if (termState.notice) setDetailNotice(termState.notice);
+  renderActions();
 }
 
-function showTaskNotice(notice) {
-  termState.notice = notice || "";
-  renderDetailHead();
-}
-
-function renderActions() {
-  const task = state.task;
-  const actions = $("taskActions");
-  actions.textContent = "";
-  if (!task) return;
-  const canWork = task.lifecycle !== "archived" && task.lifecycle !== "merged" && task.lifecycle !== "closed";
-  const button = (label, action, extra, confirmMsg) => el("button", {
+function workflowButton(label, action, extra, confirmMsg) {
+  return el("button", {
     type: "button",
     onclick: async () => {
       if (confirmMsg && !window.confirm(confirmMsg)) return;
       try {
-        const updated = await post("/api/projects/" + state.project.id + "/tasks/" + task.id + "/workflow", Object.assign({ action }, extra || {}));
+        const updated = await post("/api/projects/" + state.project.id + "/tasks/" + state.task.id + "/workflow", Object.assign({ action }, extra || {}));
         if (updated && updated.id) state.task = updated;
         toast(label + " complete", "ok");
         await loadTasks();
-        renderDetailHead();
-        renderActions();
+        renderStatusRow();
       } catch (err) {
         toast(label + " failed: " + err.message, "bad");
       }
     },
   }, label);
-  if (canWork) actions.append(button("Push", "push"));
-  if (canWork) actions.append(button("Create PR", "pr"));
+}
+
+function renderActions() {
+  const task = state.task;
+  const actions = $("taskActions");
+  const menu = $("actionsMenu");
+  actions.textContent = "";
+  menu.textContent = "";
+  if (!task) return;
+  const canWork = task.lifecycle !== "archived" && task.lifecycle !== "merged" && task.lifecycle !== "closed";
+  const factories = [];
+  if (canWork) factories.push(() => workflowButton("Push", "push"));
+  if (canWork) factories.push(() => workflowButton("Create PR", "pr"));
   if (task.pr_state === "open") {
-    actions.append(button("Merge PR", "merge", { expected_head: task.pr_head_sha || "" },
+    factories.push(() => workflowButton("Merge PR", "merge", { expected_head: task.pr_head_sha || "" },
       "Merge PR #" + task.pr_number + " into " + (task.pr_base || task.base_branch) + "?"));
   }
   if (task.lifecycle !== "archived") {
-    actions.append(button("Archive", "archive", { stop_agent: true },
+    factories.push(() => workflowButton("Archive", "archive", { stop_agent: true },
       "Archive '" + task.title + "'? The agent is stopped and its history is saved."));
   } else {
-    actions.append(button("Reopen", "reopen"));
+    factories.push(() => workflowButton("Reopen", "reopen"));
+  }
+  factories.push(() => el("button", { type: "button", onclick: toggleFullscreen, title: "Full screen" }, "\u26F6 Full screen"));
+  for (const factory of factories) {
+    actions.append(factory());
+    menu.append(factory());
   }
 }
 
@@ -369,6 +411,13 @@ function openTerminal(task) {
   inst.onResize(({ cols, rows }) => {
     if (termState.interactive && wsOpen()) termState.ws.send(JSON.stringify({ type: "resize", cols, rows }));
   });
+  inst.attachCustomKeyEventHandler((event) => {
+    if (event.type === "keydown" && event.key === "Escape" && isFullscreen()) {
+      exitFullscreen();
+      return false;
+    }
+    return true;
+  });
   termState.observer = new ResizeObserver(() => {
     if (termState.interactive) fitTerminal();
   });
@@ -384,6 +433,7 @@ function openTerminal(task) {
 function destroyTerminal() {
   termState.stopped = true;
   termState.interactive = false;
+  exitFullscreen();
   if (termState.ws) {
     termState.ws.onclose = null;
     try { termState.ws.close(); } catch { /* already closed */ }
@@ -437,13 +487,14 @@ function handleStreamMessage(taskId, msg) {
   if (termState.taskId !== taskId) return;
   if (msg.type === "hello") {
     termState.interactive = !!msg.interactive;
-    showTaskNotice(msg.notice);
+    setDetailNotice(msg.notice);
+    renderStatusRow();
     if (termState.interactive) fitTerminal();
     return;
   }
   if (msg.type === "error") {
     termState.stopped = true;
-    showTaskNotice(msg.error);
+    setDetailNotice(msg.error);
     toast(msg.error, "bad");
     return;
   }
@@ -468,7 +519,6 @@ function applyFrame(f) {
     }
     term.write("\x1b[" + f.rows + ";1H\x1b[2K" + toCRLF(f.bottom));
   } else {
-    // "init" and "full" repaint the whole viewport.
     if (f.mode === "init" && f.scrollback && f.scrollback.length) {
       term.write(f.scrollback.join("\r\n") + "\r\n");
       term.write("\r\n".repeat(Math.max(1, term.rows)));
@@ -489,82 +539,120 @@ function fitTerminal() {
   try { termState.fit.fit(); } catch { /* container may be hidden */ }
 }
 
-// ---------- splitter (desktop) ----------
-
 let fitTimer = 0;
 function fitTerminalSoon() {
   clearTimeout(fitTimer);
   fitTimer = setTimeout(fitTerminal, 120);
 }
 
+// ---------- sidebar splitter ----------
+
 function initSplitter() {
-  const splitter = $("splitter");
-  const pane = $("taskListPane");
-  const saved = localStorage.getItem("maestro.listWidth");
-  if (saved) pane.style.width = parseInt(saved, 10) + "px";
+  const splitter = $("sidebarSplitter");
+  const sidebar = $("sidebar");
+  const saved = localStorage.getItem("maestro.sidebarWidth");
+  if (saved) sidebar.style.width = parseInt(saved, 10) + "px";
   let dragging = false;
   let startX = 0;
   let startW = 0;
   splitter.addEventListener("pointerdown", (e) => {
     dragging = true;
     startX = e.clientX;
-    startW = pane.offsetWidth;
+    startW = sidebar.offsetWidth;
     splitter.classList.add("dragging");
     splitter.setPointerCapture(e.pointerId);
   });
   splitter.addEventListener("pointermove", (e) => {
     if (!dragging) return;
-    const width = Math.min(Math.max(startW + e.clientX - startX, 240), window.innerWidth - 460);
-    pane.style.width = width + "px";
+    const width = Math.min(Math.max(startW + e.clientX - startX, 220), window.innerWidth - 420);
+    sidebar.style.width = width + "px";
     fitTerminalSoon();
   });
   const stop = () => {
     if (!dragging) return;
     dragging = false;
     splitter.classList.remove("dragging");
-    localStorage.setItem("maestro.listWidth", String(pane.offsetWidth));
+    localStorage.setItem("maestro.sidebarWidth", String(sidebar.offsetWidth));
     fitTerminalSoon();
   };
   splitter.addEventListener("pointerup", stop);
   splitter.addEventListener("pointercancel", stop);
 }
 
-// ---------- history ----------
+// ---------- directory picker ----------
 
-async function loadHistory() {
-  if (!state.task || !state.project) return;
-  const view = $("historyView");
-  view.textContent = "Loading history…";
-  let history;
+let pickerPath = "";
+
+function openPicker() {
+  $("pickerManual").value = "";
+  $("pickerDialog").showModal();
+  browseTo("");
+}
+
+async function browseTo(path) {
   try {
-    history = await api("/api/projects/" + state.project.id + "/tasks/" + state.task.id + "/history");
-  } catch (err) {
-    view.textContent = "";
-    toast(err.message, "bad");
-    return;
-  }
-  view.textContent = "";
-  for (const event of history.events || []) {
-    view.append(el("div", { class: "event" }, new Date(event.ts).toLocaleString() + " · " + event.kind));
-  }
-  const turnsBySession = new Map();
-  for (const turn of history.turns || []) {
-    if (!turnsBySession.has(turn.session_id)) turnsBySession.set(turn.session_id, []);
-    turnsBySession.get(turn.session_id).push(turn);
-  }
-  for (const session of history.sessions || []) {
-    view.append(el("div", { class: "session-head" },
-      session.agent + " · session " + session.id + " · " + new Date(session.started_at).toLocaleString()));
-    for (const turn of turnsBySession.get(session.id) || []) {
-      view.append(el("div", { class: "turn " + (turn.role === "user" ? "user" : "") },
-        el("div", { class: "role" }, turn.role),
-        el("pre", null, turn.content)));
+    const data = await api("/api/fs/dirs?path=" + encodeURIComponent(path));
+    pickerPath = data.path;
+    $("pickerPath").textContent = data.path;
+    $("pickerPath").title = data.path;
+    const list = $("pickerList");
+    list.textContent = "";
+    if (!data.dirs.length) {
+      list.append(el("li", { class: "muted", style: "cursor:default" }, "No subdirectories"));
     }
+    for (const name of data.dirs) {
+      list.append(el("li", {
+        class: "picker-item",
+        onclick: () => browseTo(data.path.replace(/\\$/, "") + "/" + name),
+        role: "button", tabindex: "0",
+      },
+        el("span", { class: "name" }, name + "/"),
+      ));
+    }
+    $("pickerUp").onclick = () => browseTo(data.parent);
+  } catch (err) {
+    toast(err.message, "bad");
   }
-  for (const handoff of history.handoffs || []) {
-    view.append(el("div", { class: "event" }, "Handoff to " + handoff.agent + (handoff.delivered_at ? " (delivered)" : " (pending)")));
+}
+
+async function addProjectAt(path) {
+  if (!path) return;
+  try {
+    const project = await post("/api/projects", { path });
+    $("pickerDialog").close();
+    await loadProjects();
+    await selectProject(project.id);
+  } catch (err) {
+    toast(err.message, "bad");
   }
-  if (!view.childNodes.length) view.append(el("div", { class: "muted" }, "No history yet."));
+}
+
+// ---------- remove project ----------
+
+function openRemoveDialog() {
+  if (!state.project) return;
+  const name = baseName(state.project.root);
+  $("removeName").textContent = name;
+  $("removeConfirmInput").value = "";
+  $("removeConfirmBtn").disabled = true;
+  $("removeDialog").showModal();
+}
+
+async function confirmRemove() {
+  if (!state.project) return;
+  try {
+    await api("/api/projects/" + state.project.id, { method: "DELETE" });
+    $("removeDialog").close();
+    destroyTerminal();
+    openDetail(null);
+    state.project = null;
+    showProjectsLevel();
+    await loadProjects();
+    if (!state.projects.length) show("projectsView");
+    toast("Project hidden. Sessions and history are kept.", "ok");
+  } catch (err) {
+    toast(err.message, "bad");
+  }
 }
 
 // ---------- boot ----------
@@ -586,6 +674,7 @@ async function boot() {
   await loadProjects();
   if (!state.projects.length) {
     show("projectsView");
+    showProjectsLevel();
   } else {
     await selectProject(state.projects[0].id);
   }
@@ -613,25 +702,38 @@ $("logoutBtn").addEventListener("click", async () => {
 
 $("menuBtn").addEventListener("click", toggleDrawer);
 $("scrim").addEventListener("click", closeDrawer);
-
-$("addProjectBtn").addEventListener("click", () => {
-  const form = $("addProjectForm");
-  form.classList.toggle("hidden");
-  if (!form.classList.contains("hidden")) $("projectPath").focus();
+$("backToProjects").addEventListener("click", () => {
+  showProjectsLevel();
+  renderProjects();
 });
 
-$("addProjectForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const path = $("projectPath").value.trim();
-  if (!path) return;
-  try {
-    const project = await post("/api/projects", { path });
-    $("projectPath").value = "";
-    $("addProjectForm").classList.add("hidden");
-    await loadProjects();
-    await selectProject(project.id);
-  } catch (err) {
-    toast(err.message, "bad");
+$("addProjectBtn").addEventListener("click", openPicker);
+$("pickerClose").addEventListener("click", () => $("pickerDialog").close());
+$("pickerChoose").addEventListener("click", () => addProjectAt(pickerPath));
+$("pickerAddManual").addEventListener("click", () => addProjectAt($("pickerManual").value.trim()));
+$("pickerManual").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    addProjectAt($("pickerManual").value.trim());
+  }
+});
+
+$("removeProjectBtn").addEventListener("click", openRemoveDialog);
+$("removeClose").addEventListener("click", () => $("removeDialog").close());
+$("removeCancel").addEventListener("click", () => $("removeDialog").close());
+$("removeConfirmInput").addEventListener("input", (event) => {
+  const name = state.project ? baseName(state.project.root) : "";
+  $("removeConfirmBtn").disabled = event.target.value !== name;
+});
+$("removeConfirmBtn").addEventListener("click", confirmRemove);
+
+$("backBtn").addEventListener("click", toggleDrawer);
+$("moreActionsBtn").addEventListener("click", () => {
+  $("actionsMenu").classList.toggle("open");
+});
+document.addEventListener("click", (event) => {
+  if (!$("actionsMenu").contains(event.target) && event.target !== $("moreActionsBtn")) {
+    $("actionsMenu").classList.remove("open");
   }
 });
 
@@ -667,8 +769,10 @@ $("newSessionForm").addEventListener("submit", async (event) => {
   }
 });
 
-$("backBtn").addEventListener("click", () => openDetail(null));
-$("historyBtn").addEventListener("click", loadHistory);
+$("exitFullscreen").addEventListener("click", exitFullscreen);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && isFullscreen()) exitFullscreen();
+});
 
 initSplitter();
 boot();

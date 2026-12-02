@@ -12,7 +12,7 @@
 <body>
 <div id="app">
   <header id="topbar">
-    <button id="menuBtn" class="icon-btn" aria-label="Toggle projects" aria-expanded="false">&#9776;</button>
+    <button id="menuBtn" class="icon-btn" aria-label="Toggle sidebar" aria-expanded="false">&#9776;</button>
     <div class="brand"><span class="brand-mark">M</span><span>Maestro</span></div>
     <div id="crumb" class="crumb"></div>
     <button id="logoutBtn" class="ghost hidden">Sign out</button>
@@ -20,17 +20,39 @@
 
   <div id="shell">
     <div id="scrim" hidden></div>
-    <nav id="sidebar" aria-label="Projects">
-      <div class="side-head">
-        <span>Projects</span>
-        <button id="addProjectBtn" class="small-btn" type="button">+ Add</button>
+    <nav id="sidebar" aria-label="Projects and sessions">
+      <div id="projectsLevel">
+        <div class="side-head">
+          <span>Projects</span>
+          <button id="addProjectBtn" class="small-btn" type="button">+ Add</button>
+        </div>
+        <ul id="projectList" class="list"></ul>
       </div>
-      <form id="addProjectForm" class="add-form hidden">
-        <input id="projectPath" type="text" inputmode="url" placeholder="/path/to/project" autocomplete="off">
-        <button class="small-btn" type="submit">Add</button>
-      </form>
-      <ul id="projectList" class="list"></ul>
+
+      <div id="sessionsLevel" class="hidden">
+        <button id="backToProjects" class="back-btn" type="button">&#8592; Projects</button>
+        <div class="side-head project">
+          <span id="sidebarProject" class="name" title=""></span>
+          <button id="removeProjectBtn" class="small-btn danger" type="button">Remove</button>
+        </div>
+        <button id="newSessionBtn" class="primary wide" type="button">New session</button>
+        <form id="newSessionForm" class="card hidden">
+          <input id="sessionTitle" type="text" placeholder="Session title" required autocomplete="off">
+          <div class="row">
+            <select id="sessionAgent" aria-label="Agent"></select>
+            <input id="sessionBase" type="text" placeholder="Base branch (optional)" autocomplete="off">
+          </div>
+          <textarea id="sessionPrompt" rows="3" placeholder="Describe the task (optional)"></textarea>
+          <div class="row">
+            <button class="primary" type="submit">Create</button>
+            <button class="ghost" type="button" id="cancelSessionBtn">Cancel</button>
+          </div>
+        </form>
+        <ul id="taskList" class="list"></ul>
+      </div>
     </nav>
+
+    <div id="sidebarSplitter" aria-hidden="true"></div>
 
     <main id="main">
       <section id="loginView" class="view hidden">
@@ -53,51 +75,60 @@
       </section>
 
       <section id="projectView" class="view hidden">
-        <div id="taskListPane">
-          <div class="pane-head">
-            <h2 id="projectTitle">Project</h2>
-            <button id="newSessionBtn" class="primary" type="button">New session</button>
-          </div>
-          <p id="projectNotice" class="notice hidden"></p>
-          <form id="newSessionForm" class="card hidden">
-            <input id="sessionTitle" type="text" placeholder="Session title" required autocomplete="off">
-            <div class="row">
-              <select id="sessionAgent" aria-label="Agent"></select>
-              <input id="sessionBase" type="text" placeholder="Base branch (optional)" autocomplete="off">
-            </div>
-            <textarea id="sessionPrompt" rows="3" placeholder="Describe the task (optional)"></textarea>
-            <div class="row">
-              <button class="primary" type="submit">Create</button>
-              <button class="ghost" type="button" id="cancelSessionBtn">Cancel</button>
-            </div>
-          </form>
-          <ul id="taskList" class="list"></ul>
+        <div id="emptySession" class="empty hidden">
+          <div class="brand-mark large muted-mark">M</div>
+          <h2>No session open</h2>
+          <p class="muted">Pick a session from the sidebar or create a new one.</p>
         </div>
-
-        <div id="splitter" aria-hidden="true"></div>
-
-        <div id="taskDetailPane" class="hidden">
-          <div class="pane-head">
-            <button id="backBtn" class="icon-btn" aria-label="Back to sessions">&#8592;</button>
-            <h2 id="taskTitle">Task</h2>
+        <div id="detailView" class="detail hidden">
+          <div id="statusRow">
+            <button id="backBtn" class="icon-btn" aria-label="Sessions">&#8592;</button>
+            <span id="taskTitle" class="title"></span>
+            <div id="taskBadges" class="badges"></div>
+            <div id="taskActions" class="actions"></div>
+            <button id="moreActionsBtn" class="icon-btn hidden" aria-label="More actions">&#8943;</button>
+            <div id="actionsMenu" class="menu hidden"></div>
           </div>
-          <div id="taskBadges" class="badges"></div>
-          <div id="taskActions" class="actions"></div>
-          <p id="taskWarning" class="notice hidden"></p>
           <div id="terminalWrap">
             <div id="terminal" aria-label="Agent terminal"></div>
           </div>
-          <div class="pane-head sub">
-            <h3>History</h3>
-            <button id="historyBtn" class="small-btn" type="button">Refresh</button>
-          </div>
-          <div id="historyView" class="history"></div>
         </div>
       </section>
     </main>
   </div>
 
+  <button id="exitFullscreen" class="exit-chip hidden" type="button">Exit full screen (Esc)</button>
   <div id="toasts" aria-live="polite"></div>
+
+  <dialog id="pickerDialog" class="modal">
+    <div class="modal-head">
+      <h3>Choose a project directory</h3>
+      <button class="icon-btn" id="pickerClose" type="button" aria-label="Close">&#10005;</button>
+    </div>
+    <div class="crumbbar">
+      <button id="pickerUp" class="small-btn" type="button">&#8593; Up</button>
+      <span id="pickerPath" class="picker-path"></span>
+    </div>
+    <ul id="pickerList" class="list"></ul>
+    <div class="modal-actions">
+      <input id="pickerManual" type="text" placeholder="Or type a path manually" autocomplete="off">
+      <button id="pickerAddManual" class="small-btn" type="button">Add</button>
+      <button id="pickerChoose" class="primary" type="button">Choose this folder</button>
+    </div>
+  </dialog>
+
+  <dialog id="removeDialog" class="modal">
+    <div class="modal-head">
+      <h3>Remove project</h3>
+      <button class="icon-btn" id="removeClose" type="button" aria-label="Close">&#10005;</button>
+    </div>
+    <p class="muted">This hides <strong id="removeName"></strong> from Maestro. Sessions, history and worktrees are kept. Type the project name to confirm.</p>
+    <input id="removeConfirmInput" type="text" autocomplete="off" placeholder="Project name">
+    <div class="modal-actions">
+      <button id="removeCancel" class="ghost" type="button">Cancel</button>
+      <button id="removeConfirmBtn" class="primary" type="button" disabled>Remove</button>
+    </div>
+  </dialog>
 </div>
 <script src="/assets/vendor/xterm.min.js"></script>
 <script src="/assets/vendor/xterm-addon-fit.min.js"></script>

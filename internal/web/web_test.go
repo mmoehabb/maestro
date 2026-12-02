@@ -53,7 +53,7 @@ func TestWebProjectLifecycle(t *testing.T) {
 	base := ts.URL
 	repo := testutil.Repo(t)
 
-	status, body := request(t, c, http.MethodPost, base+"/api/projects", `{"path":"`+repo+`"}`)
+	status, body := request(t, c, http.MethodPost, base+"/api/projects", encodeBody(t, map[string]string{"path": repo}))
 	if status != http.StatusCreated {
 		t.Fatalf("add project: %d %s", status, body)
 	}

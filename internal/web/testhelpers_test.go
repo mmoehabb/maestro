@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -109,6 +110,18 @@ func request(t *testing.T, c *http.Client, method, url, body string) (int, strin
 		t.Fatal(err)
 	}
 	return res.StatusCode, string(raw)
+}
+
+// encodeBody marshals a small request payload. Dynamic values such as
+// filesystem paths must go through this: raw string splicing breaks on
+// Windows, where paths contain backslashes that are invalid JSON escapes.
+func encodeBody(t *testing.T, payload any) string {
+	t.Helper()
+	body, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("encode request body: %v", err)
+	}
+	return string(body)
 }
 
 func eventually(t *testing.T, timeout time.Duration, check func() bool, message string) {

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>Maestro</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237c6cff'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 <link rel="stylesheet" href="/assets/vendor/xterm.min.css">
 <link rel="stylesheet" href="/assets/style.css">
 </head>
@@ -13,7 +13,7 @@
 <div id="app">
   <header id="topbar">
     <button id="menuBtn" class="icon-btn" aria-label="Toggle sidebar" aria-expanded="false">&#9776;</button>
-    <div class="brand"><span class="brand-mark">M</span><span>Maestro</span></div>
+    <div class="brand"><img class="brand-mark" src="/assets/favicon.svg" alt=""><span>Maestro</span></div>
     <div id="crumb" class="crumb"></div>
     <button id="logoutBtn" class="ghost hidden">Sign out</button>
   </header>
@@ -57,7 +57,7 @@
     <main id="main">
       <section id="loginView" class="view hidden">
         <form id="loginForm" class="login-card">
-          <div class="brand-mark large">M</div>
+          <img class="brand-mark large" src="/assets/favicon.svg" alt="">
           <h1>Maestro</h1>
           <p class="muted">Enter the password shown when the server started.</p>
           <input id="password" type="password" autocomplete="current-password" placeholder="Password" required>
@@ -68,7 +68,7 @@
 
       <section id="projectsView" class="view hidden">
         <div class="empty">
-          <div class="brand-mark large muted-mark">M</div>
+          <img class="brand-mark large muted-mark" src="/assets/favicon.svg" alt="">
           <h2>No projects yet</h2>
           <p class="muted">Add a Git repository directory to start working with your agents.</p>
         </div>
@@ -76,7 +76,7 @@
 
       <section id="projectView" class="view hidden">
         <div id="emptySession" class="empty hidden">
-          <div class="brand-mark large muted-mark">M</div>
+          <img class="brand-mark large muted-mark" src="/assets/favicon.svg" alt="">
           <h2>No session open</h2>
           <p class="muted">Pick a session from the sidebar or create a new one.</p>
         </div>

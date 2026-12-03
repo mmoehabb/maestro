@@ -323,9 +323,20 @@ function renderStatusRow() {
   renderActions();
 }
 
+// Minimal icons for the compact workflow buttons. The accessible name stays on
+// the button, so the glyphs are decorative.
+const workflowIcons = {
+  "Push": "\u2191",
+  "Create PR": "\u25c2",
+  "Merge PR": "\u21c4",
+};
+
 function workflowButton(label, action, extra, confirmMsg) {
+  const icon = workflowIcons[label] || "";
   return el("button", {
     type: "button",
+    "aria-label": label,
+    title: label,
     onclick: async () => {
       if (confirmMsg && !window.confirm(confirmMsg)) return;
       try {
@@ -338,7 +349,10 @@ function workflowButton(label, action, extra, confirmMsg) {
         toast(label + " failed: " + err.message, "bad");
       }
     },
-  }, label);
+  },
+    icon ? el("span", { class: "btn-icon", "aria-hidden": "true" }, icon) : null,
+    " " + label,
+  );
 }
 
 // ---------- actions menu ----------
@@ -387,7 +401,7 @@ function renderActions() {
   if (isNarrow()) {
     for (const factory of workflow) {
       const button = factory();
-      const label = button.textContent;
+      const label = button.getAttribute("aria-label");
       menu.append(menuItem(label, "", () => button.click()));
     }
   }
@@ -450,15 +464,15 @@ function openTerminal(task) {
     scrollback: 0,
     convertEol: false,
     theme: {
-      background: "#0a0c10",
-      foreground: "#d6dbe6",
-      cursor: "#9d8bff",
-      cursorAccent: "#0a0c10",
-      selectionBackground: "rgba(124, 108, 255, .35)",
-      black: "#3b4252", red: "#f87171", green: "#4ade80", yellow: "#fbbf24",
-      blue: "#60a5fa", magenta: "#c084fc", cyan: "#22d3ee", white: "#e5e7eb",
-      brightBlack: "#6b7280", brightRed: "#fca5a5", brightGreen: "#86efac", brightYellow: "#fde68a",
-      brightBlue: "#93c5fd", brightMagenta: "#d8b4fe", brightCyan: "#67e8f9", brightWhite: "#f9fafb",
+      background: "#0e1116",
+      foreground: "#c9d0da",
+      cursor: "#8c9cc0",
+      cursorAccent: "#0e1116",
+      selectionBackground: "rgba(127, 143, 176, .28)",
+      black: "#333a44", red: "#b57572", green: "#7c9f83", yellow: "#b3975c",
+      blue: "#7186a6", magenta: "#93809e", cyan: "#6f939c", white: "#c4cbd4",
+      brightBlack: "#5d6672", brightRed: "#c58b88", brightGreen: "#8fae95", brightYellow: "#c2a973",
+      brightBlue: "#8297b6", brightMagenta: "#a595b0", brightCyan: "#85a6ae", brightWhite: "#d5dbe3",
     },
   });
   const fit = new FitAddon.FitAddon();

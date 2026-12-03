@@ -386,7 +386,10 @@ function openTerminal(task) {
     fontSize: 13,
     lineHeight: 1.25,
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
-    scrollback: 5000,
+    // The browser terminal mirrors the live screen only; Maestro keeps the
+    // real scrollback server-side, and a scrolling viewport here only
+    // stacks stale frames and confuses users.
+    scrollback: 0,
     convertEol: false,
     theme: {
       background: "#0a0c10",
@@ -519,10 +522,6 @@ function applyFrame(f) {
     }
     term.write("\x1b[" + f.rows + ";1H\x1b[2K" + toCRLF(f.bottom));
   } else {
-    if (f.mode === "init" && f.scrollback && f.scrollback.length) {
-      term.write(f.scrollback.join("\r\n") + "\r\n");
-      term.write("\r\n".repeat(Math.max(1, term.rows)));
-    }
     term.write("\x1b[H\x1b[2J");
     term.write(toCRLF(f.screen));
   }
@@ -537,6 +536,26 @@ function applyFrame(f) {
 function fitTerminal() {
   if (!termState.inst || !termState.fit || !termState.interactive) return;
   try { termState.fit.fit(); } catch { /* container may be hidden */ }
+}
+
+// Raw input from on-screen touch keys; the server-side screen reflects
+// the application's own echo, so nothing is rendered locally.
+const touchKeys = {
+  left: "\x1b[D", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C",
+  tab: "\t", esc: "\x1b", ctrlc: "\x03", enter: "\r",
+};
+
+function sendRawInput(data) {
+  if (termState.interactive && wsOpen()) termState.ws.send(JSON.stringify({ type: "input", data }));
+}
+
+function initTouchKeys() {
+  for (const button of document.querySelectorAll("#touchKeys button")) {
+    button.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      sendRawInput(touchKeys[button.dataset.key] || "");
+    });
+  }
 }
 
 let fitTimer = 0;
@@ -775,4 +794,5 @@ document.addEventListener("keydown", (event) => {
 });
 
 initSplitter();
+initTouchKeys();
 boot();

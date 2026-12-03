@@ -305,3 +305,29 @@ button:disabled { opacity: .55; cursor: default; transform: none; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+#touchKeys {
+  display: none;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  padding: 0 2px;
+  scrollbar-width: none;
+}
+#touchKeys::-webkit-scrollbar { display: none; }
+#touchKeys button {
+  flex: none;
+  min-height: 40px;
+  min-width: 44px;
+  padding: 4px 12px;
+  font-size: 14px;
+  touch-action: manipulation;
+}
+#terminalWrap, #terminal .xterm-viewport { overscroll-behavior: contain; }
+
+@media (max-width: 880px) and (pointer: coarse) {
+  #touchKeys {
+    display: flex;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+}

@@ -61,7 +61,10 @@ async function api(path, options) {
     try { body = JSON.parse(text); } catch { body = null; }
   }
   if (!res.ok) {
-    throw new Error((body && body.error) || ("request failed (" + res.status + ")"));
+    const error = new Error((body && body.error) || ("request failed (" + res.status + ")"));
+    // Preserve the server's retry classification (fresh/busy/handoff).
+    if (body && body.code) error.code = body.code;
+    throw error;
   }
   return body;
 }
@@ -338,32 +341,87 @@ function workflowButton(label, action, extra, confirmMsg) {
   }, label);
 }
 
+// ---------- actions menu ----------
+
+// The actions dropdown is shared by desktop and mobile. Every entry points at
+// the same dialogs and endpoints, so behaviour never depends on the viewport.
+function menuItem(label, hint, onclick, danger) {
+  return el("button", {
+    type: "button",
+    role: "menuitem",
+    class: "menu-item" + (danger ? " danger" : ""),
+    onclick: () => { closeActionsMenu(); onclick(); },
+  },
+    el("span", { class: "menu-label" }, label),
+    hint ? el("span", { class: "menu-hint" }, hint) : null,
+  );
+}
+
+// isNarrow reports whether the layout hides the inline workflow buttons.
+function isNarrow() {
+  return window.matchMedia && window.matchMedia("(max-width: 880px)").matches;
+}
+
 function renderActions() {
   const task = state.task;
   const actions = $("taskActions");
   const menu = $("actionsMenu");
   actions.textContent = "";
   menu.textContent = "";
+  $("actionsWrap").hidden = !task;
+  $("fullscreenBtn").hidden = !task;
   if (!task) return;
   const canWork = task.lifecycle !== "archived" && task.lifecycle !== "merged" && task.lifecycle !== "closed";
-  const factories = [];
-  if (canWork) factories.push(() => workflowButton("Push", "push"));
-  if (canWork) factories.push(() => workflowButton("Create PR", "pr"));
+  const workflow = [];
+  if (canWork) workflow.push(() => workflowButton("Push", "push"));
+  if (canWork) workflow.push(() => workflowButton("Create PR", "pr"));
   if (task.pr_state === "open") {
-    factories.push(() => workflowButton("Merge PR", "merge", { expected_head: task.pr_head_sha || "" },
+    workflow.push(() => workflowButton("Merge PR", "merge", { expected_head: task.pr_head_sha || "" },
       "Merge PR #" + task.pr_number + " into " + (task.pr_base || task.base_branch) + "?"));
   }
-  if (task.lifecycle !== "archived") {
-    factories.push(() => workflowButton("Archive", "archive", { stop_agent: true },
-      "Archive '" + task.title + "'? The agent is stopped and its history is saved."));
+  for (const factory of workflow) actions.append(factory());
+
+  // Actions that do not belong to the push/PR flow live in the dropdown. On
+  // narrow layouts the inline workflow buttons are hidden, so the dropdown
+  // carries them too and stays the single entry point.
+  if (isNarrow()) {
+    for (const factory of workflow) {
+      const button = factory();
+      const label = button.textContent;
+      menu.append(menuItem(label, "", () => button.click()));
+    }
+  }
+  menu.append(menuItem("Switch agent…", task.agent, openSwitchDialog));
+  menu.append(menuItem("Restart fresh", "new session", () => restartFresh()));
+  menu.append(menuItem("Diff against base", task.base_branch, openDiffDialog));
+  menu.append(menuItem("Timeline", "sessions & turns", openTimelineDialog));
+  menu.append(menuItem("Notes…", "", openNotesDialog));
+  menu.append(menuItem("Rename…", "", openRenameDialog));
+  menu.append(menuItem("Save checkpoint", "", () => saveCheckpoint()));
+  menu.append(menuItem("Stop agent", "", () => stopAgent(), true));
+  if (task.lifecycle === "archived") {
+    menu.append(menuItem("Reopen", "restore the worktree", () => reopenTask()));
   } else {
-    factories.push(() => workflowButton("Reopen", "reopen"));
+    menu.append(menuItem("Archive", "keep the worktree", () => archiveTask()));
+    menu.append(menuItem("Cleanup", "archive & remove worktree", () => cleanupTask(), true));
   }
-  factories.push(() => el("button", { type: "button", onclick: toggleFullscreen, title: "Full screen" }, "\u26F6 Full screen"));
-  for (const factory of factories) {
-    actions.append(factory());
-    menu.append(factory());
+}
+
+function openActionsMenu() {
+  const menu = $("actionsMenu");
+  if (menu.hidden) {
+    menu.hidden = false;
+    $("actionsBtn").setAttribute("aria-expanded", "true");
+  } else {
+    closeActionsMenu();
   }
+}
+
+function closeActionsMenu() {
+  const menu = $("actionsMenu");
+  if (!menu || menu.hidden) return;
+  menu.hidden = true;
+  $("actionsBtn").setAttribute("aria-expanded", "false");
 }
 
 // ---------- live terminal (xterm.js over WebSocket) ----------
@@ -674,6 +732,426 @@ async function confirmRemove() {
   }
 }
 
+// ---------- action dialogs ----------
+
+function taskPath() {
+  if (!state.project || !state.task) return "";
+  return "/api/projects/" + state.project.id + "/tasks/" + state.task.id;
+}
+
+function showError(id, message) {
+  const node = $(id);
+  node.textContent = message || "";
+  node.classList.toggle("hidden", !message);
+}
+
+function setDialogBusy(id, busy, label) {
+  const button = $(id);
+  if (!button) return;
+  button.disabled = busy;
+  if (label) button.textContent = label;
+}
+
+// ---------- switch agent ----------
+
+const switchModes = {
+  handoff: { fresh: false, force: false, label: "Switch" },
+  fresh: { fresh: true, force: false, label: "Start fresh" },
+  force: { fresh: false, force: true, label: "Force switch" },
+  forceFresh: { fresh: true, force: true, label: "Force fresh switch" },
+};
+
+function openSwitchDialog() {
+  const task = state.task;
+  if (!task) return;
+  const select = $("switchAgent");
+  select.textContent = "";
+  const names = state.agents.length ? state.agents : [task.agent];
+  for (const name of names) {
+    select.append(el("option", { value: name }, name === task.agent ? name + " · current" : name));
+  }
+  if (names.includes(task.agent)) select.value = task.agent;
+  $("switchMode").value = "handoff";
+  showError("switchError", "");
+  updateSwitchHint();
+  $("switchDialog").showModal();
+}
+
+function updateSwitchHint() {
+  const task = state.task;
+  const mode = $("switchMode").value;
+  const target = $("switchAgent").value;
+  const hint = $("switchHint");
+  if (mode === "force" || mode === "forceFresh") {
+    hint.textContent = "The current agent is stopped immediately and Maestro hands off using saved history (goal, notes, conversation, Git state).";
+  } else if (mode === "fresh") {
+    hint.textContent = "Starts a new session for " + target + " and delivers the saved handoff.";
+  } else if (task && target === task.agent) {
+    hint.textContent = "Already using " + target + ". Choose \"Fresh start\" to begin a new session.";
+  } else {
+    hint.textContent = "The current agent finishes its turn and writes the context for " + target + ".";
+  }
+  $("switchConfirm").textContent = switchModes[mode].label;
+}
+
+// switchRequest sends one switch attempt and returns the updated task.
+function switchRequest(target, fresh, force) {
+  return post(taskPath() + "/switch", { target, fresh, force, confirmed: true });
+}
+
+async function confirmSwitch() {
+  const task = state.task;
+  if (!task) return;
+  const mode = $("switchMode").value;
+  const options = switchModes[mode];
+  const target = $("switchAgent").value;
+  if (!target) return;
+  if (mode === "handoff" && target === task.agent) {
+    showError("switchError", "Already using " + target + ". Choose \"Fresh start\" to begin a new session.");
+    return;
+  }
+  setDialogBusy("switchConfirm", true, "Switching…");
+  try {
+    const updated = await switchRequest(target, options.fresh, options.force);
+    $("switchDialog").close();
+    if (updated && updated.id) state.task = updated;
+    toast("Switched to " + target, "ok");
+    await loadTasks();
+    renderStatusRow();
+  } catch (err) {
+    // The core refuses a switch until the user confirms a fresh session or a
+    // forced switch. Surface the reason and preselect the matching mode rather
+    // than escalating silently.
+    if (err.code === "fresh" || err.code === "handoff") {
+      // A fresh-session refusal only needs force when the user already asked
+      // for it; a handoff refusal offers force as the explicit alternative.
+      $("switchMode").value = err.code === "fresh" ? (options.force ? "forceFresh" : "fresh") : "force";
+      updateSwitchHint();
+      showError("switchError", err.message + " Choose the suggested mode and confirm again.");
+    } else {
+      showError("switchError", err.message);
+    }
+  } finally {
+    setDialogBusy("switchConfirm", false, switchModes[$("switchMode").value].label);
+  }
+}
+
+// ---------- restart fresh ----------
+
+async function restartFresh() {
+  const task = state.task;
+  if (!task) return;
+  try {
+    const updated = await post(taskPath() + "/restart", {});
+    if (updated && updated.id) state.task = updated;
+    toast("Started a fresh session", "ok");
+    await loadTasks();
+    renderStatusRow();
+  } catch (err) {
+    toast("Restart failed: " + err.message, "bad");
+  }
+}
+
+// ---------- notes ----------
+
+function openNotesDialog() {
+  const task = state.task;
+  if (!task) return;
+  $("notesText").value = task.notes || "";
+  showError("notesError", "");
+  $("notesDialog").showModal();
+}
+
+async function saveNotes() {
+  const task = state.task;
+  if (!task) return;
+  setDialogBusy("notesSave", true, "Saving…");
+  try {
+    await post(taskPath() + "/notes", { notes: $("notesText").value });
+    $("notesDialog").close();
+    task.notes = $("notesText").value;
+    toast("Notes saved", "ok");
+    await loadTasks();
+  } catch (err) {
+    showError("notesError", err.message);
+  } finally {
+    setDialogBusy("notesSave", false, "Save");
+  }
+}
+
+// ---------- rename ----------
+
+function openRenameDialog() {
+  const task = state.task;
+  if (!task) return;
+  $("renameInput").value = task.title || "";
+  showError("renameError", "");
+  $("renameDialog").showModal();
+  $("renameInput").select();
+}
+
+async function saveRename() {
+  const task = state.task;
+  if (!task) return;
+  const title = $("renameInput").value.trim();
+  if (!title) {
+    showError("renameError", "The title cannot be empty.");
+    return;
+  }
+  setDialogBusy("renameSave", true, "Saving…");
+  try {
+    await post(taskPath() + "/rename", { title: title });
+    $("renameDialog").close();
+    task.title = title;
+    $("taskTitle").textContent = title;
+    toast("Session renamed", "ok");
+    await loadTasks();
+  } catch (err) {
+    showError("renameError", err.message);
+  } finally {
+    setDialogBusy("renameSave", false, "Rename");
+  }
+}
+
+// ---------- diff ----------
+
+async function openDiffDialog() {
+  const task = state.task;
+  if (!task) return;
+  $("diffText").textContent = "Loading diff…";
+  $("diffMeta").textContent = "";
+  $("diffDialog").showModal();
+  await refreshDiff();
+}
+
+async function refreshDiff() {
+  const task = state.task;
+  if (!task) return;
+  try {
+    const data = await api(taskPath() + "/diff");
+    const parts = [];
+    if (data.patch && data.patch.trim()) parts.push(data.patch.trimEnd());
+    if (data.untracked && data.untracked.trim()) {
+      parts.push("Untracked files:\n" + data.untracked.trim());
+    }
+    if (!parts.length) parts.push("No changes against " + (data.base || task.base_branch) + ".");
+    if (data.truncated) parts.push("\n[diff truncated because it is too large]");
+    $("diffText").textContent = parts.join("\n");
+    $("diffMeta").textContent = "Worktree vs " + (data.base || task.base_branch);
+  } catch (err) {
+    $("diffText").textContent = err.message;
+    $("diffMeta").textContent = "";
+  }
+}
+
+// ---------- timeline ----------
+
+async function openTimelineDialog() {
+  const task = state.task;
+  if (!task) return;
+  $("timelineBody").textContent = "Loading timeline…";
+  $("timelineMeta").textContent = "";
+  $("timelineDialog").showModal();
+  await refreshTimeline();
+}
+
+function timelineLine(ts) {
+  const date = new Date(ts);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString();
+}
+
+async function refreshTimeline() {
+  const task = state.task;
+  if (!task) return;
+  const body = $("timelineBody");
+  try {
+    const data = await api(taskPath() + "/history");
+    body.textContent = "";
+    $("timelineMeta").textContent = data.task ? data.task.title : task.title;
+
+    const sessions = el("div", { class: "timeline-section" }, el("h4", {}, "Sessions"));
+    if (!data.sessions || !data.sessions.length) {
+      sessions.append(el("p", { class: "muted" }, "No agent sessions yet."));
+    }
+    for (const session of data.sessions || []) {
+      const ended = session.ended_at ? " → " + timelineLine(session.ended_at) : " · running";
+      sessions.append(el("p", { class: "timeline-entry" },
+        el("strong", {}, session.agent), " · session " + session.id,
+        el("span", { class: "muted" }, " · " + timelineLine(session.started_at) + ended)));
+    }
+    body.append(sessions);
+
+    const turns = el("div", { class: "timeline-section" }, el("h4", {}, "Conversation"));
+    const visible = (data.turns || []).filter((turn) => !String(turn.role || "").startsWith("tool_"));
+    if (!visible.length) {
+      turns.append(el("p", { class: "muted" }, "No conversation turns recorded yet."));
+    }
+    for (const turn of visible.slice(-100)) {
+      turns.append(el("div", { class: "timeline-turn" },
+        el("div", { class: "timeline-turn-head" },
+          el("strong", {}, turn.role), el("span", { class: "muted" }, " · " + timelineLine(turn.ts))),
+        el("pre", { class: "timeline-content" }, turn.content || "")));
+    }
+    body.append(turns);
+
+    const handoffs = el("div", { class: "timeline-section" }, el("h4", {}, "Handoffs"));
+    if (!data.handoffs || !data.handoffs.length) {
+      handoffs.append(el("p", { class: "muted" }, "No handoffs recorded yet."));
+    }
+    for (const handoff of data.handoffs || []) {
+      const state = handoff.delivered_at ? "delivered" : "pending launch";
+      handoffs.append(el("p", { class: "timeline-entry" },
+        el("strong", {}, handoff.agent), el("span", { class: "muted" }, " · " + timelineLine(handoff.created_at) + " · " + state)));
+    }
+    body.append(handoffs);
+
+    if (data.events && data.events.length) {
+      const events = el("div", { class: "timeline-section" }, el("h4", {}, "Events"));
+      for (const event of data.events.slice(-100)) {
+        events.append(el("p", { class: "timeline-entry muted" },
+          timelineLine(event.ts) + " · " + event.kind));
+      }
+      body.append(events);
+    }
+  } catch (err) {
+    body.textContent = err.message;
+    $("timelineMeta").textContent = "";
+  }
+}
+
+// ---------- checkpoint ----------
+
+async function saveCheckpoint() {
+  const task = state.task;
+  if (!task) return;
+  try {
+    const result = await post(taskPath() + "/workflow", { action: "checkpoint" });
+    toast("Checkpoint saved at " + (result.checkpoint_path || "the task worktree"), "ok");
+    await loadTasks();
+  } catch (err) {
+    toast("Checkpoint failed: " + err.message, "bad");
+  }
+}
+
+// ---------- confirm dialog ----------
+
+let confirmAction = null;
+let confirmOkLabel = "Confirm";
+
+function openConfirmDialog(title, message, options) {
+  const settings = options || {};
+  $("confirmTitle").textContent = title;
+  $("confirmMessage").textContent = message;
+  $("confirmForceRow").classList.toggle("hidden", !settings.force);
+  $("confirmForce").checked = false;
+  showError("confirmError", "");
+  confirmOkLabel = settings.okLabel || "Confirm";
+  $("confirmOk").textContent = confirmOkLabel;
+  confirmAction = settings.onConfirm || null;
+  $("confirmDialog").showModal();
+}
+
+async function confirmDialogOk() {
+  const action = confirmAction;
+  confirmAction = null;
+  if (!action) {
+    $("confirmDialog").close();
+    return;
+  }
+  setDialogBusy("confirmOk", true, "Working…");
+  try {
+    await action($("confirmForce").checked);
+    $("confirmDialog").close();
+  } catch (err) {
+    showError("confirmError", err.message);
+  } finally {
+    setDialogBusy("confirmOk", false, confirmOkLabel);
+  }
+}
+
+// ---------- stop agent ----------
+
+function stopAgent() {
+  const task = state.task;
+  if (!task) return;
+  openConfirmDialog(
+    "Stop agent",
+    "Stop the agent for '" + task.title + "'? Its final output is saved to the session history.",
+    { okLabel: "Stop", onConfirm: async () => {
+      try {
+        await post(taskPath() + "/stop", {});
+        toast("Agent stopped", "ok");
+        await loadTasks();
+        renderStatusRow();
+      } catch (err) {
+        toast("Stop failed: " + err.message, "bad");
+        throw err;
+      }
+    } },
+  );
+}
+
+// ---------- archive / reopen / cleanup ----------
+
+// archiveTask stops the agent and archives the session, keeping the worktree.
+async function archiveTask() {
+  const task = state.task;
+  if (!task) return;
+  openConfirmDialog(
+    "Archive session",
+    "Archive '" + task.title + "'? The agent is stopped and its history is saved; the worktree is kept.",
+    { okLabel: "Archive", onConfirm: async () => {
+      try {
+        const updated = await post(taskPath() + "/workflow", { action: "archive", stop_agent: true });
+        if (updated && updated.id) state.task = updated;
+        toast("Session archived", "ok");
+        await loadTasks();
+        renderStatusRow();
+      } catch (err) {
+        toast("Archive failed: " + err.message, "bad");
+        throw err;
+      }
+    } },
+  );
+}
+
+// reopenTask restores an archived session and its worktree.
+async function reopenTask() {
+  const task = state.task;
+  if (!task) return;
+  try {
+    const updated = await post(taskPath() + "/workflow", { action: "reopen" });
+    if (updated && updated.id) state.task = updated;
+    toast("Session reopened", "ok");
+    await loadTasks();
+    renderStatusRow();
+  } catch (err) {
+    toast("Reopen failed: " + err.message, "bad");
+  }
+}
+
+function cleanupTask() {
+  const task = state.task;
+  if (!task) return;
+  openConfirmDialog(
+    "Clean up session",
+    "Archive '" + task.title + "' and remove its worktree? The session is archived and can be reopened later.",
+    { okLabel: "Clean up", force: true, onConfirm: async (force) => {
+      try {
+        const updated = await post(taskPath() + "/workflow", { action: "cleanup", force: force, stop_agent: true });
+        if (updated && updated.id) state.task = updated;
+        toast("Session cleaned up", "ok");
+        await loadTasks();
+        renderStatusRow();
+      } catch (err) {
+        toast("Cleanup failed: " + err.message, "bad");
+        throw err;
+      }
+    } },
+  );
+}
+
 // ---------- boot ----------
 
 async function boot() {
@@ -747,13 +1225,16 @@ $("removeConfirmInput").addEventListener("input", (event) => {
 $("removeConfirmBtn").addEventListener("click", confirmRemove);
 
 $("backBtn").addEventListener("click", toggleDrawer);
-$("moreActionsBtn").addEventListener("click", () => {
-  $("actionsMenu").classList.toggle("open");
+$("fullscreenBtn").addEventListener("click", toggleFullscreen);
+$("actionsBtn").addEventListener("click", (event) => {
+  event.stopPropagation();
+  openActionsMenu();
 });
 document.addEventListener("click", (event) => {
-  if (!$("actionsMenu").contains(event.target) && event.target !== $("moreActionsBtn")) {
-    $("actionsMenu").classList.remove("open");
-  }
+  if (!$("actionsWrap").contains(event.target)) closeActionsMenu();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeActionsMenu();
 });
 
 $("newSessionBtn").addEventListener("click", () => {
@@ -792,6 +1273,40 @@ $("exitFullscreen").addEventListener("click", exitFullscreen);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && isFullscreen()) exitFullscreen();
 });
+
+// ---------- action dialogs ----------
+
+$("switchClose").addEventListener("click", () => $("switchDialog").close());
+$("switchCancel").addEventListener("click", () => $("switchDialog").close());
+$("switchConfirm").addEventListener("click", confirmSwitch);
+$("switchAgent").addEventListener("change", updateSwitchHint);
+$("switchMode").addEventListener("change", updateSwitchHint);
+
+$("notesClose").addEventListener("click", () => $("notesDialog").close());
+$("notesCancel").addEventListener("click", () => $("notesDialog").close());
+$("notesSave").addEventListener("click", saveNotes);
+
+$("renameClose").addEventListener("click", () => $("renameDialog").close());
+$("renameCancel").addEventListener("click", () => $("renameDialog").close());
+$("renameSave").addEventListener("click", saveRename);
+$("renameInput").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    saveRename();
+  }
+});
+
+$("diffClose").addEventListener("click", () => $("diffDialog").close());
+$("diffDone").addEventListener("click", () => $("diffDialog").close());
+$("diffRefresh").addEventListener("click", refreshDiff);
+
+$("timelineClose").addEventListener("click", () => $("timelineDialog").close());
+$("timelineDone").addEventListener("click", () => $("timelineDialog").close());
+$("timelineRefresh").addEventListener("click", refreshTimeline);
+
+$("confirmClose").addEventListener("click", () => { confirmAction = null; $("confirmDialog").close(); });
+$("confirmCancel").addEventListener("click", () => { confirmAction = null; $("confirmDialog").close(); });
+$("confirmOk").addEventListener("click", confirmDialogOk);
 
 initSplitter();
 initTouchKeys();

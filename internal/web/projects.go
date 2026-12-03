@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -385,6 +386,138 @@ func attachNotice(err error) string {
 
 func (p *Project) Create(ctx context.Context, in core.NewTask) (store.Task, error) {
 	return p.service.Create(ctx, in)
+}
+
+// SwitchOptions describes an agent switch requested from the browser.
+type SwitchOptions struct {
+	Target    string
+	Fresh     bool
+	Force     bool
+	Confirmed bool
+}
+
+// switchErrorCode classifies a switch failure so the browser can offer the
+// matching retry: a fresh session or a forced switch.
+func switchErrorCode(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, core.ErrFreshStartRequired):
+		return "fresh"
+	case errors.Is(err, core.ErrInterruptRequired):
+		return "busy"
+	case errors.Is(err, core.ErrHandoffFailed):
+		return "handoff"
+	}
+	return ""
+}
+
+// errNoLiveAgent explains why agent control is unavailable when the web server
+// neither owns the runtime nor holds the daemon lease.
+func (p *Project) errNoLiveAgent() error {
+	if notice := p.Notice(); notice != "" {
+		return errors.New(notice)
+	}
+	return errors.New("live agent control is unavailable: the desktop TUI is attached to this project; reload the page to take control")
+}
+
+// Switch replaces the task's agent. A runtime the web server owns switches
+// locally; a daemon-owned project asks the daemon that holds the project lock.
+// The returned code and message explain why a switch was refused, so the caller
+// can offer a fresh or forced retry.
+func (p *Project) Switch(ctx context.Context, task store.Task, opts SwitchOptions) (store.Task, string, string, error) {
+	var err error
+	if p.runtime != nil {
+		switch {
+		case opts.Force:
+			_, err = p.runtime.SwitchForce(ctx, task, opts.Target, defaultCols, defaultRows, opts.Fresh)
+		case opts.Fresh:
+			_, err = p.runtime.SwitchFresh(ctx, task, opts.Target, defaultCols, defaultRows, opts.Confirmed)
+		default:
+			_, err = p.runtime.Switch(ctx, task, opts.Target, defaultCols, defaultRows, opts.Confirmed)
+		}
+	} else {
+		var client *daemon.Client
+		p.mu.Lock()
+		client = p.client
+		p.mu.Unlock()
+		if client == nil {
+			return task, "", "", p.errNoLiveAgent()
+		}
+		var pane *term.Pane
+		switch {
+		case opts.Force:
+			pane, err = client.SwitchForce(ctx, task, opts.Target, defaultCols, defaultRows, opts.Fresh)
+		case opts.Fresh:
+			pane, err = client.SwitchFresh(ctx, task, opts.Target, defaultCols, defaultRows, opts.Confirmed)
+		default:
+			pane, err = client.Switch(ctx, task, opts.Target, defaultCols, defaultRows, opts.Confirmed)
+		}
+		if err == nil && pane != nil {
+			// The daemon replaced the pane; keep the browser stream on it.
+			p.trackPane(task.ID, pane)
+		}
+	}
+	if err != nil {
+		return task, switchErrorCode(err), err.Error(), err
+	}
+	// The database owns the selected agent, including a pending failed switch.
+	updated, findErr := p.service.Find(ctx, task.Slug)
+	if findErr != nil {
+		return task, "", "", findErr
+	}
+	return updated, "", "", nil
+}
+
+// Stop ends the task's agent and saves its final history.
+func (p *Project) Stop(ctx context.Context, task store.Task) error {
+	if p.runtime != nil {
+		p.runtime.Stop(task.ID)
+		return nil
+	}
+	p.mu.Lock()
+	client := p.client
+	p.mu.Unlock()
+	if client == nil {
+		return p.errNoLiveAgent()
+	}
+	// Propagate daemon failures instead of reporting a stop that never happened.
+	return client.Call(ctx, "stop", core.Request{TaskID: task.ID}, nil)
+}
+
+// Restart starts the task's agent again from scratch: the current session is
+// dropped and a fresh native session begins, keeping the saved history.
+func (p *Project) Restart(ctx context.Context, task store.Task) (store.Task, error) {
+	if p.runtime != nil {
+		if _, err := p.runtime.Start(task, defaultCols, defaultRows, true); err != nil {
+			return task, err
+		}
+	} else {
+		p.mu.Lock()
+		client := p.client
+		p.mu.Unlock()
+		if client == nil {
+			return task, p.errNoLiveAgent()
+		}
+		pane, err := client.Start(task, defaultCols, defaultRows, true)
+		if err != nil {
+			return task, err
+		}
+		if pane != nil {
+			// The daemon replaced the pane; keep the browser stream on it.
+			p.trackPane(task.ID, pane)
+		}
+	}
+	updated, err := p.service.Find(ctx, task.Slug)
+	if err != nil {
+		return task, nil
+	}
+	return updated, nil
+}
+
+// Diff returns the worktree diff against the task's base branch.
+func (p *Project) Diff(ctx context.Context, task store.Task) (git.DiffResult, error) {
+	return git.WorktreeDiff(ctx, task.Worktree, task.BaseBranch)
 }
 
 func (p *Project) Workflow(ctx context.Context, slug, action string, opts core.WorkflowOptions) (store.Task, error) {

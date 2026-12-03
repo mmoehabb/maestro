@@ -401,3 +401,85 @@ func (s *Server) taskRename(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// taskSwitch replaces the task's agent. On failure the response carries the
+// handoff message and a retry code so the dialog can offer a fresh or forced
+// retry.
+func (s *Server) taskSwitch(w http.ResponseWriter, r *http.Request) {
+	handle, task, ok := s.taskByID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Target    string `json:"target"`
+		Fresh     bool   `json:"fresh"`
+		Force     bool   `json:"force"`
+		Confirmed bool   `json:"confirmed"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	if body.Target == "" {
+		httpError(w, http.StatusBadRequest, "target agent is required")
+		return
+	}
+	updated, code, message, err := handle.Switch(r.Context(), task, SwitchOptions{
+		Target: body.Target, Fresh: body.Fresh, Force: body.Force, Confirmed: body.Confirmed,
+	})
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, struct {
+			Error   string `json:"error"`
+			Message string `json:"message,omitempty"`
+			Code    string `json:"code,omitempty"`
+		}{err.Error(), message, code})
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+// taskStop ends the task's agent and saves its final history.
+func (s *Server) taskStop(w http.ResponseWriter, r *http.Request) {
+	handle, task, ok := s.taskByID(w, r)
+	if !ok {
+		return
+	}
+	if err := handle.Stop(r.Context(), task); err != nil {
+		httpError(w, http.StatusConflict, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// taskRestart starts the task's agent again from scratch.
+func (s *Server) taskRestart(w http.ResponseWriter, r *http.Request) {
+	handle, task, ok := s.taskByID(w, r)
+	if !ok {
+		return
+	}
+	updated, err := handle.Restart(r.Context(), task)
+	if err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+// taskDiff returns the worktree diff against the task's base branch.
+func (s *Server) taskDiff(w http.ResponseWriter, r *http.Request) {
+	handle, task, ok := s.taskByID(w, r)
+	if !ok {
+		return
+	}
+	result, err := handle.Diff(r.Context(), task)
+	if err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"patch":          result.Patch,
+		"untracked":      result.Untracked,
+		"truncated":      result.Truncated,
+		"base":           task.BaseBranch,
+		"truncated_note": "the diff was truncated because it is too large",
+	})
+}

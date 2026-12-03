@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -43,7 +44,17 @@ func FakeAgent(args []string) int {
 	fmt.Printf("\x1b[?1049h\x1b[2J\x1b[H\x1b[32mready %s %s\x1b[0m\r\n", args[0], args[1])
 	input := bufio.NewScanner(os.Stdin)
 	for input.Scan() {
-		switch input.Text() {
+		line := input.Text()
+		// Maestro asks the outgoing agent to write a handoff file before a
+		// switch. Answer it like a real agent so switching works end to end.
+		if dest, ok := handoffTarget(line); ok {
+			if err := os.WriteFile(dest, []byte("The task is complete. Agent-written handoff.\n"), 0o600); err != nil {
+				return 3
+			}
+			fmt.Print("handoff ready\r\n")
+			continue
+		}
+		switch line {
 		case "exit":
 			return 0
 		case "crash":
@@ -51,10 +62,29 @@ func FakeAgent(args []string) int {
 		case "approve":
 			fmt.Print("Allow command?")
 		default:
-			fmt.Printf("working: %s\r\n", input.Text())
+			fmt.Printf("working: %s\r\n", line)
 			time.Sleep(80 * time.Millisecond)
 			fmt.Print("done\r\n\a")
 		}
 	}
 	return 0
+}
+
+// handoffTarget extracts the handoff path from a Maestro wrap-up request.
+func handoffTarget(line string) (string, bool) {
+	const marker = "Write your goal, decisions, completed work, outstanding work, tests, blockers and next steps to "
+	at := strings.Index(line, marker)
+	if at < 0 {
+		return "", false
+	}
+	rest := line[at+len(marker):]
+	end := strings.Index(rest, ". Write the complete file")
+	if end < 0 {
+		return "", false
+	}
+	path := strings.TrimSpace(rest[:end])
+	if path == "" {
+		return "", false
+	}
+	return path, true
 }

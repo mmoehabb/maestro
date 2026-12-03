@@ -124,13 +124,26 @@ body {
 #taskBadges { display: flex; flex-wrap: nowrap; gap: 6px; overflow: hidden; flex: 1; min-width: 0; }
 #taskActions { display: flex; flex-wrap: nowrap; gap: 8px; }
 #taskActions button, #actionsMenu button { font-size: 13px; min-height: 38px; padding: 6px 13px; white-space: nowrap; }
+.actions-wrap { position: relative; flex: none; }
 #actionsMenu {
   position: absolute; top: calc(100% + 6px); right: 0;
   background: var(--panel-2); border: 1px solid var(--border);
   border-radius: var(--radius-sm); box-shadow: var(--shadow);
-  display: flex; flex-direction: column; min-width: 160px; padding: 6px; z-index: 50;
+  display: flex; flex-direction: column; min-width: 220px; padding: 6px; z-index: 50;
+  max-height: min(70vh, 520px); overflow-y: auto;
 }
-#moreActionsBtn { position: relative; }
+#actionsMenu[hidden] { display: none; }
+#actionsWrap[hidden], #fullscreenBtn[hidden] { display: none !important; }
+#actionsMenu button {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; text-align: left; background: transparent; border: none;
+  border-radius: var(--radius-sm); padding: 8px 10px;
+}
+#actionsMenu button:hover { background: var(--panel-3); }
+#actionsMenu .menu-hint { color: var(--muted); font-size: 12px; white-space: nowrap; }
+#actionsMenu button.danger { color: var(--bad); }
+#actionsMenu button.danger .menu-hint { color: var(--muted); }
+#actionsBtn { position: relative; }
 
 .card {
   background: var(--panel);
@@ -274,6 +287,34 @@ button:disabled { opacity: .55; cursor: default; transform: none; }
 }
 .modal-actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 .modal-actions input { flex: 1; min-width: 0; }
+.modal.wide-modal { width: min(760px, 96vw); }
+.modal .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+.modal .field > span { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
+.check-row { display: flex; align-items: center; gap: 9px; margin: 10px 0 0; }
+.check-row input { width: 18px; height: 18px; min-height: 0; flex: none; accent-color: var(--accent); }
+.check-row span { font-size: 13px; color: var(--muted); }
+.read-only {
+  background: var(--panel-2); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 10px 12px; margin: 0;
+  font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap; word-break: break-word; overflow: auto;
+  max-height: 52vh; color: var(--text);
+}
+.timeline { display: flex; flex-direction: column; gap: 14px; max-height: 52vh; }
+.timeline-section { display: flex; flex-direction: column; gap: 4px; }
+.timeline-section h4 {
+  margin: 0 0 2px; font-size: 12px; font-weight: 700; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .08em;
+}
+.timeline-entry { margin: 0; font-size: 13px; }
+.timeline-turn { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
+.timeline-turn-head { font-size: 12px; color: var(--muted); }
+.timeline-content {
+  margin: 0; padding: 7px 9px; background: var(--panel-2);
+  border: 1px solid var(--border-soft); border-radius: var(--radius-sm);
+  font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto;
+}
 
 @media (max-width: 880px) {
   #menuBtn { display: inline-block; }
@@ -289,17 +330,19 @@ button:disabled { opacity: .55; cursor: default; transform: none; }
   #sidebar.open { transform: translateX(0); }
   #sidebarSplitter { display: none; }
   #backBtn { display: inline-block; }
-  #moreActionsBtn { display: inline-block; }
   #taskActions { display: none; }
-  #actionsMenu { display: none; }
-  #actionsMenu.open { display: flex; }
-  #actionsMenu button { min-height: var(--touch); justify-content: flex-start; }
+  /* On phones the dropdown is the only entry point for everything that is not
+     push/PR related, so it becomes a full-width touch list. */
+  #actionsMenu { min-width: min(280px, 78vw); }
+  #actionsMenu button {
+    min-height: var(--touch); justify-content: space-between;
+    padding: 10px 12px; font-size: 14px;
+  }
   .detail { padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
 }
 
 @media (min-width: 881px) {
-  #menuBtn, #backBtn, #moreActionsBtn { display: none; }
-  #actionsMenu { display: none; }
+  #menuBtn, #backBtn { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

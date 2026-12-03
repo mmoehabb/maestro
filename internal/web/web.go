@@ -139,6 +139,10 @@ func (s *Server) routes() {
 	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/workflow", s.protect(s.taskWorkflow))
 	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/notes", s.protect(s.taskNotes))
 	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/rename", s.protect(s.taskRename))
+	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/switch", s.protect(s.taskSwitch))
+	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/stop", s.protect(s.taskStop))
+	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/restart", s.protect(s.taskRestart))
+	mux.HandleFunc("GET /api/projects/{id}/tasks/{task}/diff", s.protect(s.taskDiff))
 	s.mux = mux
 }
 

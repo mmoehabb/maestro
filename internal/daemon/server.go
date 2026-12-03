@@ -105,6 +105,10 @@ func (s *Server) serveConn(parent context.Context, conn net.Conn) {
 		_, _ = io.Copy(io.Discard, conn)
 		return
 	}
+	if req.Method == "stream" {
+		s.streamConn(parent, conn, req)
+		return
+	}
 	ctx, cancel := context.WithTimeout(parent, 2*time.Minute)
 	defer cancel()
 	replies := make(chan response, 1)
@@ -150,6 +154,77 @@ func (s *Server) attached(lease string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return lease != "" && s.lease == lease
+}
+
+// streamConn feeds rendered frames for one task to a read-only client until
+// the connection drops. It needs no attach lease; input stays lease-gated.
+func (s *Server) streamConn(ctx context.Context, conn net.Conn, req request) {
+	closeOnStop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer closeOnStop()
+	r := s.Runtime
+	var pane *term.Pane
+	for deadline := time.Now().Add(5 * time.Second); pane == nil && time.Now().Before(deadline); {
+		for _, info := range r.Panes() {
+			if info.TaskID == req.Args.TaskID {
+				pane = info.Pane
+			}
+		}
+		if pane == nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(50 * time.Millisecond):
+			}
+		}
+	}
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if pane == nil {
+		_ = encode(conn, response{Error: "agent is not running"})
+		return
+	}
+	// Streams outlive the generic per-request deadline; writes carry their own.
+	_ = conn.SetDeadline(time.Time{})
+	send := func(frame term.Frame) bool {
+		_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		data, err := json.Marshal(frame)
+		if err != nil {
+			return false
+		}
+		return encode(conn, response{Data: data}) == nil
+	}
+	snap := pane.Snapshot(true)
+	if !send(term.InitFrame(snap, boundedScrollback(pane.Scrollback()))) {
+		return
+	}
+	prev := term.ScreenLines(snap.Screen)
+	last := snap
+	for {
+		select {
+		case <-pane.Dirty():
+		case <-time.After(150 * time.Millisecond):
+		case <-ctx.Done():
+			return
+		}
+		alive := false
+		for _, info := range r.Panes() {
+			if info.TaskID == req.Args.TaskID {
+				pane, alive = info.Pane, true
+			}
+		}
+		if !alive {
+			_ = encode(conn, response{Error: "agent pane is gone"})
+			return
+		}
+		snap := pane.Snapshot(true)
+		if snap.Revision == last.Revision && snap.Screen == last.Screen {
+			continue
+		}
+		frame, next := term.NextFrame(prev, snap)
+		if !send(frame) {
+			return
+		}
+		prev, last = next, snap
+	}
 }
 
 func (s *Server) handle(ctx context.Context, req request) (any, error) {
@@ -235,6 +310,8 @@ func (s *Server) handle(ctx context.Context, req request) (any, error) {
 				info.Pane.Key(req.Key, req.Release)
 			case "paste":
 				info.Pane.Paste(a.Text)
+			case "write":
+				info.Pane.Write(a.Text)
 			case "mouse":
 				info.Pane.Mouse(req.Mouse, req.Release, req.Motion)
 			default:

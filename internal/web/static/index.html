@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Maestro</title>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/assets/vendor/xterm.min.css">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <button id="menuBtn" class="icon-btn" aria-label="Toggle sidebar" aria-expanded="false">&#9776;</button>
+    <div class="brand"><img class="brand-mark" src="/assets/favicon.svg" alt=""><span>Maestro</span></div>
+    <div id="crumb" class="crumb"></div>
+    <button id="logoutBtn" class="ghost hidden">Sign out</button>
+  </header>
+
+  <div id="shell">
+    <div id="scrim" hidden></div>
+    <nav id="sidebar" aria-label="Projects and sessions">
+      <div id="projectsLevel">
+        <div class="side-head">
+          <span>Projects</span>
+          <button id="addProjectBtn" class="small-btn" type="button">+ Add</button>
+        </div>
+        <ul id="projectList" class="list"></ul>
+      </div>
+
+      <div id="sessionsLevel" class="hidden">
+        <button id="backToProjects" class="back-btn" type="button">&#8592; Projects</button>
+        <div class="side-head project">
+          <span id="sidebarProject" class="name" title=""></span>
+          <button id="removeProjectBtn" class="small-btn danger" type="button">Remove</button>
+        </div>
+        <button id="newSessionBtn" class="primary wide" type="button">New session</button>
+        <form id="newSessionForm" class="card hidden">
+          <input id="sessionTitle" type="text" placeholder="Session title" required autocomplete="off">
+          <div class="row">
+            <select id="sessionAgent" aria-label="Agent"></select>
+            <input id="sessionBase" type="text" placeholder="Base branch (optional)" autocomplete="off">
+          </div>
+          <textarea id="sessionPrompt" rows="3" placeholder="Describe the task (optional)"></textarea>
+          <div class="row">
+            <button class="primary" type="submit">Create</button>
+            <button class="ghost" type="button" id="cancelSessionBtn">Cancel</button>
+          </div>
+        </form>
+        <ul id="taskList" class="list"></ul>
+      </div>
+    </nav>
+
+    <div id="sidebarSplitter" aria-hidden="true"></div>
+
+    <main id="main">
+      <section id="loginView" class="view hidden">
+        <form id="loginForm" class="login-card">
+          <img class="brand-mark large" src="/assets/favicon.svg" alt="">
+          <h1>Maestro</h1>
+          <p class="muted">Enter the password shown when the server started.</p>
+          <input id="password" type="password" autocomplete="current-password" placeholder="Password" required>
+          <button class="primary" type="submit">Sign in</button>
+          <p id="loginError" class="error hidden"></p>
+        </form>
+      </section>
+
+      <section id="projectsView" class="view hidden">
+        <div class="empty">
+          <img class="brand-mark large muted-mark" src="/assets/favicon.svg" alt="">
+          <h2>No projects yet</h2>
+          <p class="muted">Add a Git repository directory to start working with your agents.</p>
+        </div>
+      </section>
+
+      <section id="projectView" class="view hidden">
+        <div id="emptySession" class="empty hidden">
+          <img class="brand-mark large muted-mark" src="/assets/favicon.svg" alt="">
+          <h2>No session open</h2>
+          <p class="muted">Pick a session from the sidebar or create a new one.</p>
+        </div>
+        <div id="detailView" class="detail hidden">
+          <div id="statusRow">
+            <button id="backBtn" class="icon-btn" aria-label="Sessions">&#8592;</button>
+            <span id="taskTitle" class="title"></span>
+            <div id="taskBadges" class="badges"></div>
+            <div id="taskActions" class="actions"></div>
+            <button id="fullscreenBtn" class="icon-btn" aria-label="Full screen" title="Full screen">&#9974;</button>
+            <div id="actionsWrap" class="actions-wrap">
+              <button id="actionsBtn" class="icon-btn" aria-label="Actions" aria-haspopup="menu" aria-expanded="false">&#8943;</button>
+              <div id="actionsMenu" class="menu" role="menu" hidden></div>
+            </div>
+          </div>
+          <div id="terminalWrap">
+            <div id="terminal" aria-label="Agent terminal"></div>
+          </div>
+          <div id="touchKeys" aria-label="Terminal keys">
+            <button type="button" data-key="left" aria-label="Left">&#8592;</button>
+            <button type="button" data-key="up" aria-label="Up">&#8593;</button>
+            <button type="button" data-key="down" aria-label="Down">&#8595;</button>
+            <button type="button" data-key="right" aria-label="Right">&#8594;</button>
+            <button type="button" data-key="tab">Tab</button>
+            <button type="button" data-key="esc">Esc</button>
+            <button type="button" data-key="ctrlc">Ctrl+C</button>
+            <button type="button" data-key="enter" class="primary">&#9166;</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <button id="exitFullscreen" class="exit-chip hidden" type="button">Exit full screen (Esc)</button>
+  <div id="toasts" aria-live="polite"></div>
+
+  <dialog id="pickerDialog" class="modal">
+    <div class="modal-head">
+      <h3>Choose a project directory</h3>
+      <button class="icon-btn" id="pickerClose" type="button" aria-label="Close">&#10005;</button>
+    </div>
+    <div class="crumbbar">
+      <button id="pickerUp" class="small-btn" type="button">&#8593; Up</button>
+      <span id="pickerPath" class="picker-path"></span>
+    </div>
+    <ul id="pickerList" class="list"></ul>
+    <div class="modal-actions">
+      <input id="pickerManual" type="text" placeholder="Or type a path manually" autocomplete="off">
+      <button id="pickerAddManual" class="small-btn" type="button">Add</button>
+      <button id="pickerChoose" class="primary" type="button">Choose this folder</button>
+    </div>
+  </dialog>
+
+  <dialog id="removeDialog" class="modal">
+    <div class="modal-head">
+      <h3>Remove project</h3>
+      <button class="icon-btn" id="removeClose" type="button" aria-label="Close">&#10005;</button>
+    </div>
+    <p class="muted">This hides <strong id="removeName"></strong> from Maestro. Sessions, history and worktrees are kept. Type the project name to confirm.</p>
+    <input id="removeConfirmInput" type="text" autocomplete="off" placeholder="Project name">
+    <div class="modal-actions">
+      <button id="removeCancel" class="ghost" type="button">Cancel</button>
+      <button id="removeConfirmBtn" class="primary" type="button" disabled>Remove</button>
+    </div>
+  </dialog>
+
+  <dialog id="switchDialog" class="modal">
+    <div class="modal-head">
+      <h3>Switch agent</h3>
+      <button class="icon-btn" id="switchClose" type="button" aria-label="Close">&#10005;</button>
+    </div>
+    <label class="field">
+      <span>Agent</span>
+      <select id="switchAgent" aria-label="Target agent"></select>
+    </label>
+    <label class="field">
+      <span>Mode</span>
+      <select id="switchMode" aria-label="Switch mode">
+        <option value="handoff">Handoff &mdash; let the current agent write the context</option>
+        <option value="fresh">Fresh start &mdash; new session with the saved handoff</option>
+        <option value="force">Force switch &mdash; stop now and hand off saved history</option>
+        <option value="forceFresh">Force switch, fresh session &mdash; stop now and start the target fresh</option>
+      </select>
+    </label>
+    <p id="switchHint" class="muted"></p>
+    <p id="switchError" class="error hidden"></p>
+    <div class="modal-actions">
+      <button id="switchCancel" class="ghost" type="button">Cancel</button>
+      <button id="switchConfirm" class="primary" type="button">Switch</button>
+    </div>
+  </dialog>
+
+  <dialog id="notesDialog" class="modal">
+    <div class="modal-head">
+      <h3>Session notes</h3>
+      <button class="icon-btn" id="notesClose" type="button" aria-label="Close">&#10005;</button>
+    </div>
+    <textarea id="notesText" rows="8" placeholder="Notes are saved with the session and included in handoffs."></textarea>
+    <p id="notesError" class="error hidden"></p>
+    <div class="modal-actions">
+      <button id="notesCancel" class="ghost" type="button">Cancel</button>
+      <button id="notesSave" class="primary" type="button">Save</button>
+    </div>
+  </dialog>
+
+  <dialog id="renameDialog" class="modal">
+    <div class="modal-head">
+      <h3>Rename session</h3>
+      <button class="icon-btn" id="renameClose" type="button" aria-label="Close">&#10005;</button>
+    </div>
+    <input id="renameInput" type="text" autocomplete="off" placeholder="Session title">
+    <p id="renameError" class="error hidden"></p>
+    <div class="modal-actions">
+      <button id="renameCancel" class="ghost" type="button">Cancel</button>
+      <button id="renameSave" class="primary" type="button">Rename</button>
+    </div>
+  </dialog>
+
+  <dialog id="diffDialog" class="modal wide-modal">
+    <div class="modal-head">
+      <h3>Diff against base</h3>
+      <button class="icon-btn" id="diffClose" type="button" aria-label="Close">&#10005;</button>
+    </div>
+    <p id="diffMeta" class="muted"></p>
+    <pre id="diffText" class="read-only"></pre>
+    <div class="modal-actions">
+      <button id="diffRefresh" class="ghost" type="button">Refresh</button>
+      <button id="diffDone" class="primary" type="button">Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="timelineDialog" class="modal wide-modal">
+    <div class="modal-head">
+      <h3>Timeline</h3>
+      <button class="icon-btn" id="timelineClose" type="button" aria-label="Close">&#10005;</button>
+    </div>
+    <p id="timelineMeta" class="muted"></p>
+    <div id="timelineBody" class="read-only timeline"></div>
+    <div class="modal-actions">
+      <button id="timelineRefresh" class="ghost" type="button">Refresh</button>
+      <button id="timelineDone" class="primary" type="button">Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="confirmDialog" class="modal">
+    <div class="modal-head">
+      <h3 id="confirmTitle">Confirm</h3>
+      <button class="icon-btn" id="confirmClose" type="button" aria-label="Close">&#10005;</button>
+    </div>
+    <p id="confirmMessage" class="muted"></p>
+    <label id="confirmForceRow" class="check-row hidden">
+      <input id="confirmForce" type="checkbox">
+      <span>Force &mdash; discard uncommitted work and merged-but-unpushed commits</span>
+    </label>
+    <p id="confirmError" class="error hidden"></p>
+    <div class="modal-actions">
+      <button id="confirmCancel" class="ghost" type="button">Cancel</button>
+      <button id="confirmOk" class="primary" type="button">Confirm</button>
+    </div>
+  </dialog>
+</div>
+<script src="/assets/vendor/xterm.min.js"></script>
+<script src="/assets/vendor/xterm-addon-fit.min.js"></script>
+<script src="/assets/app.js"></script>
+</body>
+</html>

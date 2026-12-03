@@ -52,6 +52,42 @@ maestro doctor        # executable paths, versions, keyboard probe and prefix
 
 `new` provisions a task without opening the TUI, so it also works in scripts. `maestro` and `maestro open` launch all unarchived task tabs. Creating a task inside the TUI immediately launches its agent. A failed agent launch stays visible with retry instructions. Closing the TUI or pressing `prefix q` detaches while agents continue running. `maestro daemon stop` stops agents, saves their final history, and shuts down the project daemon.
 
+## Web app
+
+The same binary can serve a browser interface with the full task workflow:
+pick any project directory, create agent sessions, follow their live output,
+send prompts, and push, create, review, merge and archive PRs.
+
+```bash
+maestro serve                          # http://127.0.0.1:3484, no sign-in
+maestro serve --host 0.0.0.0 --port 3484
+maestro service start                  # same flags as serve; runs in background
+maestro service status
+maestro service stop                   # agents save their history first
+```
+
+- The web app runs each project inside the server process, like a project
+  daemon: the desktop TUI can attach to the same project while the web app is
+  serving. If a daemon already owns the project, the web app attaches while
+  browser terminals are open (the TUI can re-attach afterwards) and shows a
+  read-only terminal while a desktop TUI holds the lease.
+- Sessions are live xterm.js terminals: keystrokes, model pickers and other
+  interactive agent UIs work in the browser. The terminal assets are embedded
+  in the binary (vendored under `internal/web/static/vendor`).
+- The status row carries a `⋯ Actions` menu with everything that is not
+  push/PR related: switch agent (handoff, fresh start or force), restart the
+  session from scratch, diff against the base branch, the session timeline,
+  notes, rename, save a checkpoint, stop the agent and clean up. It is the
+  single entry point on phones, where every row is a full-width touch target.
+- Binding anything other than the loopback interface (for example
+  `--host 0.0.0.0`) requires a password. A random password is generated at
+  startup and printed exactly once in the CLI output; store it immediately,
+  because it is never written to disk or logs. The interface is not served
+  over TLS, so prefer an SSH tunnel or a TLS-terminating proxy in front of it
+  for remote access.
+- The UI ships inside the binary (no external assets) and is responsive, so
+  sessions are usable from a phone.
+
 The prefix is `ctrl+m` after the terminal confirms keyboard disambiguation, otherwise `ctrl+b`. Enter always reaches the agent. Use `prefix ?` for help:
 
 | Keys | Action |

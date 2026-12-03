@@ -33,6 +33,8 @@ func NewRootCmd(stdout, stderr io.Writer) *cobra.Command {
 	root.AddCommand(
 		newVersionCmd(),
 		newDaemonCmd(),
+		newServeCmd(),
+		newServiceCmd(),
 		newRenameCmd(),
 		newStopCmd(),
 		&cobra.Command{Use: "attach", Short: "Attach to project agents", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error { return app.Run(cmd.Context(), ".", "", cmd.OutOrStdout()) }},

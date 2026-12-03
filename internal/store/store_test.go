@@ -133,6 +133,11 @@ func TestPortableRefMigrationFromVersionSix(t *testing.T) {
 	if _, err = s.db.ExecContext(ctx, "ALTER TABLE portable_tasks DROP COLUMN pinned_ref"); err != nil {
 		t.Fatal(err)
 	}
+	// Rewind columns introduced after version six so migrations seven and
+	// later re-apply cleanly on the synthetic v6 database.
+	if _, err = s.db.ExecContext(ctx, "ALTER TABLE projects DROP COLUMN hidden"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = s.db.ExecContext(ctx, "PRAGMA user_version=6"); err != nil {
 		t.Fatal(err)
 	}

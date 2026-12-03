@@ -371,6 +371,11 @@ func (p *remotePane) Key(key uv.Key, release bool) {
 	p.send(req)
 }
 func (p *remotePane) Paste(text string) { p.send(p.request("input", "paste", text)) }
+
+// Write forwards raw terminal input bytes; browser terminals encode keys and
+// paste payloads on the client, so the daemon relays them verbatim.
+func (p *remotePane) Write(data string) { p.send(p.request("input", "write", data)) }
+
 func (p *remotePane) Mouse(mouse uv.Mouse, release, motion bool) {
 	req := p.request("input", "mouse", "")
 	req.Mouse, req.Release, req.Motion = mouse, release, motion

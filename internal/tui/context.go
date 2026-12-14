@@ -18,6 +18,7 @@ import (
 )
 
 type switchDialog struct {
+	noWorktree     bool
 	task           store.Task
 	agents, labels []string
 	selected       int
@@ -236,7 +237,11 @@ func (d *switchDialog) View(width, height int) string {
 				footer = "y/Enter confirm · Esc cancel"
 			}
 		} else if d.offerForce {
-			prompt = fmt.Sprintf("Force switch to %s? The current agent is stopped now without writing its own handoff. Maestro hands off using saved history (goal, notes, conversation, Git state).", d.agents[d.selected])
+			context := "goal, notes, conversation, Git state"
+			if d.noWorktree {
+				context = "goal, notes, conversation"
+			}
+			prompt = fmt.Sprintf("Force switch to %s? The current agent is stopped now without writing its own handoff. Maestro hands off using saved history (%s).", d.agents[d.selected], context)
 			footer = "y/Enter force switch · Esc cancel"
 		}
 		lines = strings.Split(ansi.Wrap(prompt+"\n\nTarget: "+d.agents[d.selected], width, ""), "\n")
@@ -470,7 +475,7 @@ func (m *Model) contextMessage(msg tea.Msg) bool {
 		}
 		m.switcher = nil
 		if m.cfg.Agents[msg.task.Agent].ManualPrompt {
-			m.manualInstruction = handoff.Prompt(msg.task.Worktree)
+			m.manualInstruction = handoff.Prompt(msg.task.Worktree, m.service.HandoffTaskID(msg.task))
 			m.notify("Press prefix H to copy the handoff instruction, then paste it into the agent.")
 		}
 		return true

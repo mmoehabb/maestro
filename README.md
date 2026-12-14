@@ -525,3 +525,18 @@ Linux terminal smoke tests and Windows/macOS cross-builds have been performed. R
 ## License
 
 [MIT](LICENSE)
+
+### Working in the current directory
+
+Run `maestro -no-worktree` (or `maestro --no-worktree`) to open Maestro
+in the current directory. Use the same flag on subsequent commands, for example
+`maestro -no-worktree new "Review documentation"` or `maestro -no-worktree ls`.
+
+Tasks can run concurrently and share the directory's files. Each task keeps
+its own history and handoffs under `.maestro/local/`. Maestro can resume agents
+with a known session ID. For agents whose session IDs are only discovered by
+directory, Maestro starts a new session with saved handoff context on restart.
+
+This mode works without a Git repository. Git and forge actions, portable
+checkpoints, and worktree cleanup are unavailable. Archiving, reopening, and
+deleting task records leave the directory's files in place.

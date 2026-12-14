@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,39 @@ import (
 	"github.com/mmoehabb/maestro/internal/store"
 )
 
+type workspaceModeKey struct{}
+
+func WithNoWorktree(ctx context.Context) context.Context {
+	return context.WithValue(ctx, workspaceModeKey{}, true)
+}
+
+func NoWorktree(ctx context.Context) bool {
+	enabled, _ := ctx.Value(workspaceModeKey{}).(bool)
+	return enabled
+}
+
+func Workspace(ctx context.Context, dir string) (git.Repo, error) {
+	if !NoWorktree(ctx) {
+		return git.Discover(ctx, dir)
+	}
+	root, err := filepath.Abs(dir)
+	if err != nil {
+		return git.Repo{}, err
+	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		return git.Repo{}, err
+	}
+	info, err := os.Stat(root)
+	if err != nil {
+		return git.Repo{}, err
+	}
+	if !info.IsDir() {
+		return git.Repo{}, fmt.Errorf("workspace must be a directory: %s", root)
+	}
+	return git.Repo{Root: root, CommonDir: "directory:" + root}, nil
+}
+
 func Open(ctx context.Context, dir string, paths config.Paths) (*core.TaskService, error) {
 	s, err := OpenLocal(ctx, dir, paths)
 	if err != nil {
@@ -33,7 +67,7 @@ func Open(ctx context.Context, dir string, paths config.Paths) (*core.TaskServic
 
 // OpenLocal bypasses discovery so conflicting checkpoints can be reconciled.
 func OpenLocal(ctx context.Context, dir string, paths config.Paths) (*core.TaskService, error) {
-	repo, err := git.Discover(ctx, dir)
+	repo, err := Workspace(ctx, dir)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +78,11 @@ func OpenLocal(ctx context.Context, dir string, paths config.Paths) (*core.TaskS
 	if err := os.MkdirAll(filepath.Join(paths.DataDir, "locks"), 0o700); err != nil {
 		return nil, err
 	}
-	db, err := store.Open(ctx, filepath.Join(paths.DataDir, "maestro.db"))
+	dbName := "maestro.db"
+	if NoWorktree(ctx) {
+		dbName = "maestro-directory.db"
+	}
+	db, err := store.Open(ctx, filepath.Join(paths.DataDir, dbName))
 	if err != nil {
 		return nil, err
 	}
@@ -53,15 +91,19 @@ func OpenLocal(ctx context.Context, dir string, paths config.Paths) (*core.TaskS
 		_ = db.Close()
 		return nil, err
 	}
-	var provider forge.Provider = github.New(cfg.GitHub.Token)
-	host := forge.RemoteHost(repo.Remote)
-	if host == "gitlab.com" || (cfg.GitLab.Host != "" && strings.EqualFold(host, cfg.GitLab.Host)) {
-		provider = gitlab.New(host, cfg.GitLab.Token)
-	} else if host == "codeberg.org" || (cfg.Codeberg.Host != "" && strings.EqualFold(host, cfg.Codeberg.Host)) {
-		provider = codeberg.New(host, cfg.Codeberg.Token)
+	var provider forge.Provider
+	if !NoWorktree(ctx) {
+		provider = github.New(cfg.GitHub.Token)
+		host := forge.RemoteHost(repo.Remote)
+		if host == "gitlab.com" || (cfg.GitLab.Host != "" && strings.EqualFold(host, cfg.GitLab.Host)) {
+			provider = gitlab.New(host, cfg.GitLab.Token)
+		} else if host == "codeberg.org" || (cfg.Codeberg.Host != "" && strings.EqualFold(host, cfg.Codeberg.Host)) {
+			provider = codeberg.New(host, cfg.Codeberg.Token)
+		}
 	}
 	service := &core.TaskService{
-		Forge: provider, DataDir: paths.DataDir,
+		NoWorktree: NoWorktree(ctx),
+		Forge:      provider, DataDir: paths.DataDir,
 		Config: cfg, Repo: repo, Project: project, Store: db,
 		LockPath: filepath.Join(paths.DataDir, "locks", repo.Key()+".lock"),
 	}

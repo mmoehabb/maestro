@@ -281,8 +281,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		if len(m.tabs) == 0 {
-			m.dialog = newDialog(m.cfg, m.service.Repo.DefaultBranch)
-			cmds = append(cmds, inputCommand(&m.dialog.fields[0], m.dialog.fields[0].Focus()))
+			cmds = append(cmds, m.dispatch("c"))
 		}
 		return m, tea.Batch(cmds...)
 	case startedMsg:
@@ -300,7 +299,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if msg.err == nil {
 					// Start may have completed a persisted pending switch from an earlier run.
 					if m.cfg.Agents[t.task.Agent].ManualPrompt {
-						m.manualInstruction = handoff.Prompt(t.task.Worktree)
+						m.manualInstruction = handoff.Prompt(t.task.Worktree, m.service.HandoffTaskID(t.task))
 					}
 					if t.task.Lifecycle == "new" {
 						t.task.Lifecycle = "active"
@@ -729,6 +728,7 @@ func (m *Model) View() tea.View {
 		cursor = nil
 	}
 	if m.switcher != nil {
+		m.switcher.noWorktree = m.service != nil && m.service.NoWorktree
 		body = m.switcher.View(cols, rows)
 		cursor = nil
 	}
@@ -792,6 +792,9 @@ func (m *Model) View() tea.View {
 	v.MouseMode = tea.MouseModeCellMotion
 	v.Cursor = cursor
 	v.WindowTitle = "Maestro"
+	if m.service != nil && m.service.NoWorktree {
+		v.WindowTitle += " · No worktree"
+	}
 	v.KeyboardEnhancements.ReportEventTypes = true
 	v.KeyboardEnhancements.ReportAlternateKeys = true
 	return v

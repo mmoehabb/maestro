@@ -46,7 +46,21 @@ var actions = []action{
 	{"q", "Detach (keep agents running)", false},
 }
 
+func (m *Model) gitActionUnavailable(key string) bool {
+	if m.service == nil || !m.service.NoWorktree {
+		return false
+	}
+	switch key {
+	case "C", "D", "g", "p", "P", "m":
+		return true
+	}
+	return false
+}
+
 func (m *Model) disabled(a action) string {
+	if m.gitActionUnavailable(a.key) {
+		return "Unavailable in no-worktree mode"
+	}
 	if a.task && len(m.tabs) == 0 {
 		return "No active task"
 	}
@@ -90,6 +104,7 @@ func (m *Model) dispatch(key string) tea.Cmd {
 		return tea.Quit
 	case "c":
 		m.dialog = newDialog(m.cfg, m.service.Repo.DefaultBranch)
+		m.dialog.noWorktree = m.service.NoWorktree
 		return inputCommand(&m.dialog.fields[0], m.dialog.fields[0].Focus())
 	case "a":
 		return m.openSwitch()
@@ -138,6 +153,9 @@ func (m *Model) dispatch(key string) tea.Cmd {
 	case "m":
 		return m.openForge("merge")
 	case "&":
+		if m.service != nil && m.service.NoWorktree {
+			return m.openForge("archive")
+		}
 		return m.openForge("cleanup")
 	case "u":
 		return m.openForge("reopen")
@@ -169,11 +187,21 @@ func (m *Model) dispatch(key string) tea.Cmd {
 	return nil
 }
 
+func (m *Model) actionLabel(a action) string {
+	if m.service != nil && m.service.NoWorktree && a.key == "&" {
+		return "Archive task"
+	}
+	return a.label
+}
+
 func (m *Model) helpText() string {
 	var b strings.Builder
 	b.WriteString("Maestro shortcuts\n\nalt+1…9 select · alt+h/l previous/next\n\n")
 	for _, a := range actions {
-		b.WriteString(m.prefix + " " + a.key + "  " + a.label + "\n")
+		if m.gitActionUnavailable(a.key) {
+			continue
+		}
+		b.WriteString(m.prefix + " " + a.key + "  " + m.actionLabel(a) + "\n")
 	}
 	b.WriteString("\n" + m.prefix + " " + m.prefix + "  Send prefix to agent\nDrag tasks to reorder · Mouse wheel scrolls\nCtrl+C and Enter reach the agent outside views.")
 	return b.String()

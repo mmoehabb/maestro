@@ -101,27 +101,46 @@ func Write(root string, c Checkpoint) error {
 	return WriteFile(root, filepath.Join(c.Directory(), "task.json"), append(b, '\n'))
 }
 
-// WriteFile installs a file atomically and rejects symlinks at every component.
-func WriteFile(root, name string, content []byte) error {
+// EnsureDirectory creates a relative directory and rejects symlink components.
+func EnsureDirectory(root, name string) error {
 	if !filepath.IsLocal(name) {
 		return fmt.Errorf("invalid checkpoint path")
 	}
 	dir := root
 	parts := strings.Split(filepath.Clean(name), string(filepath.Separator))
-	for _, part := range parts[:len(parts)-1] {
+	for _, part := range parts {
 		dir = filepath.Join(dir, part)
 		info, err := os.Lstat(dir)
-		switch {
-		case os.IsNotExist(err):
-			if err = os.Mkdir(dir, 0o700); err != nil {
-				return err
+		if os.IsNotExist(err) {
+			err = os.Mkdir(dir, 0o700)
+			if err == nil {
+				continue
 			}
-		case err != nil:
+			if os.IsExist(err) {
+				info, err = os.Lstat(dir)
+			}
+		}
+		if err != nil {
 			return err
-		case !info.IsDir() || info.Mode()&os.ModeSymlink != 0:
+		}
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("checkpoint directory must not be a symlink: %s", dir)
 		}
 	}
+	return nil
+}
+
+// WriteFile installs a file atomically and rejects symlinks at every component.
+func WriteFile(root, name string, content []byte) error {
+	if !filepath.IsLocal(name) {
+		return fmt.Errorf("invalid checkpoint path")
+	}
+	if dir := filepath.Dir(name); dir != "." {
+		if err := EnsureDirectory(root, dir); err != nil {
+			return err
+		}
+	}
+	dir := filepath.Join(root, filepath.Dir(name))
 	path := filepath.Join(root, name)
 	if info, err := os.Lstat(path); err == nil {
 		if !info.Mode().IsRegular() {

@@ -34,6 +34,9 @@ func (s *TaskService) Checkpoint(ctx context.Context, slug string) (string, erro
 
 // CheckpointOnBranch explicitly adopts a branch renamed in the same checkout.
 func (s *TaskService) CheckpointOnBranch(ctx context.Context, slug, branch string) (string, error) {
+	if s.NoWorktree {
+		return "", errNoWorktree
+	}
 	if s.Remote != nil {
 		var path string
 		err := s.Remote.Call(ctx, "checkpoint", Request{Slug: slug, Text: branch}, &path)
@@ -59,6 +62,9 @@ func (r *Runtime) Checkpoint(ctx context.Context, task store.Task) (string, erro
 }
 
 func (r *Runtime) CheckpointOnBranch(ctx context.Context, task store.Task, branch string) (string, error) {
+	if r.Service.NoWorktree {
+		return "", errNoWorktree
+	}
 	done, err := r.operation(task.ID)
 	if err != nil {
 		return "", err
@@ -160,6 +166,9 @@ func (s *TaskService) continuation(ctx context.Context, h store.History, p store
 	if p.Checkpoint.Handoff != "" && p.Fingerprint == fingerprint(h) {
 		return handoff.Limit(p.Checkpoint.Handoff, budget), nil
 	}
+	if s.NoWorktree {
+		return handoff.Build(h, "", h.Task.Agent, budget), nil
+	}
 	state, err := git.Context(ctx, h.Task.Worktree, h.Task.BaseBranch)
 	if err != nil {
 		return "", err
@@ -173,6 +182,9 @@ func (s *TaskService) continuation(ctx context.Context, h store.History, p store
 }
 
 func (s *TaskService) ensurePortableWorktree(ctx context.Context, task store.Task) error {
+	if s.NoWorktree {
+		return nil
+	}
 	p, err := s.Store.Portable(ctx, task.ID)
 	if err != nil || p.SourceCommit == "" {
 		return err
@@ -204,6 +216,9 @@ func (s *TaskService) ensurePortableWorktree(ctx context.Context, task store.Tas
 // DiscoverTasks imports committed metadata, without creating worktrees or
 // launching agents. Listing remains available while a TUI owns the lock.
 func (s *TaskService) DiscoverTasks(ctx context.Context) error {
+	if s.NoWorktree {
+		return nil
+	}
 	lock := flock.New(s.LockPath)
 	ok, err := lock.TryLock()
 	if err != nil || !ok {
@@ -214,6 +229,9 @@ func (s *TaskService) DiscoverTasks(ctx context.Context) error {
 }
 
 func (s *TaskService) RestoreTasks(ctx context.Context, ref string, replace bool) error {
+	if s.NoWorktree {
+		return errNoWorktree
+	}
 	if s.Remote != nil {
 		return s.Remote.Call(ctx, "restore", Request{Text: ref, Replace: replace}, nil)
 	}
@@ -456,6 +474,9 @@ func (s *TaskService) adoptBranch(ctx context.Context, t store.Task, branch stri
 }
 
 func (r *Runtime) RestoreTasks(ctx context.Context, ref string, replace bool) error {
+	if r.Service.NoWorktree {
+		return errNoWorktree
+	}
 	done, err := r.operation(0)
 	if err != nil {
 		return err

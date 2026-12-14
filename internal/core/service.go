@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -13,20 +14,22 @@ import (
 	"github.com/mmoehabb/maestro/internal/config"
 	"github.com/mmoehabb/maestro/internal/forge"
 	"github.com/mmoehabb/maestro/internal/git"
+	"github.com/mmoehabb/maestro/internal/portable"
 	"github.com/mmoehabb/maestro/internal/store"
 )
 
 type TaskService struct {
-	Remote   Caller
-	Forge    forge.Provider
-	DataDir  string
-	Config   config.Config
-	Repo     git.Repo
-	Project  store.Project
-	Store    *store.Store
-	LockPath string
-	mu       sync.Mutex
-	lock     *flock.Flock
+	Remote     Caller
+	Forge      forge.Provider
+	DataDir    string
+	Config     config.Config
+	Repo       git.Repo
+	NoWorktree bool
+	Project    store.Project
+	Store      *store.Store
+	LockPath   string
+	mu         sync.Mutex
+	lock       *flock.Flock
 }
 
 type NewTask struct{ Title, Agent, Base, Prompt string }
@@ -105,8 +108,46 @@ func (s *TaskService) release() error {
 	return err
 }
 
+func (s *TaskService) HandoffTaskID(task store.Task) int64 {
+	if s.NoWorktree {
+		return task.ID
+	}
+	return 0
+}
+
 func (s *TaskService) Status(ctx context.Context, task store.Task) (git.Status, error) {
+	if s.NoWorktree {
+		return git.Status{}, nil
+	}
 	return git.WorktreeStatus(ctx, task.Worktree, task.BaseBranch)
+}
+
+// Keep handoffs private even if the directory becomes a Git checkout later.
+func (s *TaskService) ensurePrivateDirectory() error {
+	dir := filepath.Join(".maestro", "local")
+	if err := portable.EnsureDirectory(s.Repo.Root, dir); err != nil {
+		return err
+	}
+	name := filepath.Join(dir, ".gitignore")
+	path := filepath.Join(s.Repo.Root, name)
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return portable.WriteFile(s.Repo.Root, name, []byte("*\n"))
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s must be a regular file", path)
+	}
+	rules, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if strings.HasSuffix("\n"+strings.TrimRight(string(rules), "\r\n"), "\n*") {
+		return nil
+	}
+	return portable.WriteFile(s.Repo.Root, name, append(rules, '\n', '*', '\n'))
 }
 
 func (s *TaskService) create(ctx context.Context, in NewTask) (store.Task, error) {
@@ -125,6 +166,9 @@ func (s *TaskService) create(ctx context.Context, in NewTask) (store.Task, error
 	if err := (agent.Generic{Name: in.Agent, Config: preset}).ValidatePrompt(in.Prompt); err != nil {
 		return store.Task{}, err
 	}
+	if s.NoWorktree && in.Base != "" {
+		return store.Task{}, fmt.Errorf("--base is unavailable in no-worktree mode")
+	}
 	if in.Base == "" {
 		in.Base = s.Repo.DefaultBranch
 	}
@@ -136,6 +180,12 @@ func (s *TaskService) create(ctx context.Context, in NewTask) (store.Task, error
 		if t.Slug == slug {
 			return store.Task{}, fmt.Errorf("task %q already exists; choose a different title", slug)
 		}
+	}
+	if s.NoWorktree {
+		if err := s.ensurePrivateDirectory(); err != nil {
+			return store.Task{}, err
+		}
+		return s.Store.CreateTask(ctx, store.Task{ProjectID: s.Project.ID, Slug: slug, Title: in.Title, Goal: in.Prompt, Agent: in.Agent, Prompt: in.Prompt, Worktree: s.Repo.Root})
 	}
 	in.Base, err = s.Repo.StableBase(ctx, in.Base)
 	if err != nil {

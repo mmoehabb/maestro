@@ -69,6 +69,11 @@ type Runtime struct {
 }
 
 func (s *TaskService) OpenRuntime() (*Runtime, error) {
+	if s.NoWorktree {
+		if err := s.ensurePrivateDirectory(); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.acquire(); err != nil {
 		return nil, err
 	}
@@ -153,7 +158,7 @@ func (r *Runtime) resume(ctx context.Context, task store.Task, a agent.Adapter, 
 		return previous, "", nil
 	}
 	id := previous.NativeID
-	if previous.ID != 0 && id == "" && len(r.Service.Config.Agents[task.Agent].Resume) > 0 {
+	if !r.Service.NoWorktree && previous.ID != 0 && id == "" && len(r.Service.Config.Agents[task.Agent].Resume) > 0 {
 		id, err = a.DiscoverSession(ctx, task.Worktree, previous.StartedAt)
 		if err != nil {
 			return previous, "", fmt.Errorf("discover saved session: %w", err)
@@ -209,10 +214,11 @@ func (r *Runtime) start(operation context.Context, task store.Task, cols, rows i
 	if err != nil {
 		return nil, err
 	}
+	fresh = fresh || (r.Service.NoWorktree && previous.ID != 0 && nativeID == "")
 	ignoreID := ""
 	if fresh {
 		ignoreID = previous.NativeID
-		if ignoreID == "" {
+		if ignoreID == "" && !r.Service.NoWorktree {
 			ignoreID, _ = a.DiscoverSession(ctx, task.Worktree, previous.StartedAt)
 		}
 	}
@@ -243,10 +249,10 @@ func (r *Runtime) start(operation context.Context, task store.Task, cols, rows i
 		if e != nil {
 			return nil, e
 		}
-		if err = handoff.Write(task.Worktree, content); err != nil {
+		if err = handoff.Write(task.Worktree, content, r.Service.HandoffTaskID(task)); err != nil {
 			return nil, err
 		}
-		prompt = handoff.Prompt(task.Worktree)
+		prompt = handoff.Prompt(task.Worktree, r.Service.HandoffTaskID(task))
 	}
 	if cfg.ManualPrompt {
 		prompt = ""
@@ -370,7 +376,7 @@ func (r *Runtime) switchAgent(ctx context.Context, task store.Task, target strin
 		return nil, err
 	}
 	// Validate argument templates before stopping the outgoing agent.
-	prompt := handoff.Prompt(task.Worktree)
+	prompt := handoff.Prompt(task.Worktree, r.Service.HandoffTaskID(task))
 	if r.Service.Config.Agents[target].ManualPrompt {
 		prompt = ""
 	}
@@ -394,7 +400,7 @@ func (r *Runtime) switchAgent(ctx context.Context, task store.Task, target strin
 				if e != nil {
 					return nil, e
 				}
-				if e = handoff.Write(task.Worktree, content); e != nil {
+				if e = handoff.Write(task.Worktree, content, r.Service.HandoffTaskID(task)); e != nil {
 					return nil, e
 				}
 				return r.start(op, candidate, cols, rows, fresh, nil)
@@ -411,7 +417,7 @@ func (r *Runtime) switchAgent(ctx context.Context, task store.Task, target strin
 		if e != nil {
 			return nil, e
 		}
-		if e = handoff.Write(task.Worktree, content); e != nil {
+		if e = handoff.Write(task.Worktree, content, r.Service.HandoffTaskID(task)); e != nil {
 			return nil, e
 		}
 		if e = r.Service.Store.PrepareHandoff(op, task.ID, old.session.ID, target, content); e != nil {
@@ -531,6 +537,9 @@ func (r *Runtime) watch(entry *running, a agent.Adapter) {
 	lastDiscovery := time.Time{}
 	lastWarning := ""
 	nativeTurns := a.ID() == "codex" || a.ID() == "agy" || a.ID() == "opencode"
+	if r.Service.NoWorktree && entry.session.NativeID == "" {
+		nativeTurns = false
+	}
 	var inputWarning error
 	handoffConfirmed := false
 	confirmHandoff := func() {
@@ -566,7 +575,7 @@ func (r *Runtime) watch(entry *running, a agent.Adapter) {
 		}
 	}
 	discover := func() {
-		if entry.session.NativeID != "" {
+		if entry.session.NativeID != "" || r.Service.NoWorktree {
 			return
 		}
 		c, stop := context.WithTimeout(ctx, 2*time.Second)
@@ -832,7 +841,8 @@ func (r *Runtime) agentHandoff(ctx context.Context, old *running) (string, error
 			return "", err
 		}
 	}
-	rel := filepath.Join(".maestro", "local", "handoff-"+uuid.NewString()+".md")
+	dir := handoff.Directory(r.Service.HandoffTaskID(old.task))
+	rel := filepath.Join(dir, "handoff-"+uuid.NewString()+".md")
 	path := filepath.Join(old.task.Worktree, rel)
 	marker := rel + ".request"
 	if err := portable.WriteFile(old.task.Worktree, marker, []byte("handoff request")); err != nil {
@@ -857,7 +867,7 @@ func (r *Runtime) agentHandoff(ctx context.Context, old *running) (string, error
 		if !turnEnded {
 			doneSince = time.Time{}
 		}
-		for _, parent := range []string{".maestro", filepath.Join(".maestro", "local")} {
+		for parent := dir; parent != "."; parent = filepath.Dir(parent) {
 			info, err := os.Lstat(filepath.Join(old.task.Worktree, parent))
 			if err != nil {
 				return "", err

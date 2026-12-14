@@ -9,7 +9,6 @@ import (
 	"github.com/mmoehabb/maestro/internal/config"
 	"github.com/mmoehabb/maestro/internal/core"
 	"github.com/mmoehabb/maestro/internal/daemon"
-	"github.com/mmoehabb/maestro/internal/git"
 )
 
 func newDaemonCmd() *cobra.Command {
@@ -23,7 +22,7 @@ func newDaemonCmd() *cobra.Command {
 	cmd.AddCommand(serve)
 	for _, action := range []string{"status", "stop"} {
 		cmd.AddCommand(&cobra.Command{Use: action, Short: map[string]string{"status": "Show daemon status", "stop": "Stop all project agents, save history, and shut down the daemon"}[action], Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
-			repo, err := git.Discover(cmd.Context(), ".")
+			repo, err := app.Workspace(cmd.Context(), ".")
 			if err != nil {
 				return err
 			}

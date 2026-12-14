@@ -21,6 +21,7 @@ type newTaskDialog struct {
 	field, selected  int
 	err              string
 	busy             bool
+	noWorktree       bool
 }
 
 func newDialog(cfg config.Config, base string) *newTaskDialog {
@@ -65,7 +66,15 @@ func (d *newTaskDialog) focus(field int) tea.Cmd {
 	for i := range d.fields {
 		d.fields[i].Blur()
 	}
+	previous := d.field
 	d.field = (field + 4) % 4
+	if d.noWorktree && d.field == 1 {
+		if field > previous {
+			d.field = 2
+		} else {
+			d.field = 0
+		}
+	}
 	if d.field != 2 {
 		input := &d.fields[d.inputIndex()]
 		return inputCommand(input, input.Focus())
@@ -144,9 +153,17 @@ func (d *newTaskDialog) view(width, height int, p config.Palette) string {
 	if d.field == 2 {
 		picker = accent.Render(picker)
 	}
-	text := accent.Bold(true).Render("New task") + "\n\nTitle\n" + d.fields[0].View() + "\nBase branch\n" + d.fields[1].View() + "\nAgent (←/→)\n" + picker + "\nFirst prompt\n" + d.fields[2].View() + "\n\nTab next · Enter continue/create · Esc cancel"
+	base := ""
+	if !d.noWorktree {
+		base = "\nBase branch\n" + d.fields[1].View()
+	}
+	text := accent.Bold(true).Render("New task") + "\n\nTitle\n" + d.fields[0].View() + base + "\nAgent (←/→)\n" + picker + "\nFirst prompt\n" + d.fields[2].View() + "\n\nTab next · Enter continue/create · Esc cancel"
 	if d.busy {
-		text += "\nCreating worktree…"
+		if d.noWorktree {
+			text += "\nCreating task…"
+		} else {
+			text += "\nCreating worktree…"
+		}
 	}
 	if d.err != "" {
 		text += "\n" + d.err

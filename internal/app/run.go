@@ -49,7 +49,7 @@ func RunSwitch(ctx context.Context, dir, focus, target string, force bool, outpu
 	if err != nil {
 		return err
 	}
-	if err = daemon.Ensure(ctx, address, s.Repo.Root, s.Repo.Key(), paths); err != nil {
+	if err = daemon.Ensure(ctx, address, s.Repo.Root, s.Repo.Key(), paths, s.NoWorktree); err != nil {
 		return err
 	}
 	r, err := daemon.Attach(ctx, address)

@@ -20,7 +20,6 @@ import (
 	"github.com/mmoehabb/maestro/internal/app"
 	"github.com/mmoehabb/maestro/internal/config"
 	"github.com/mmoehabb/maestro/internal/core"
-	"github.com/mmoehabb/maestro/internal/git"
 	"github.com/mmoehabb/maestro/internal/term"
 	"github.com/mmoehabb/maestro/internal/tui"
 )
@@ -39,6 +38,10 @@ func newTaskCmd() *cobra.Command {
 			t, err := s.Create(cmd.Context(), in)
 			if err != nil {
 				return err
+			}
+			if s.NoWorktree {
+				fmt.Fprintf(cmd.OutOrStdout(), "Created %s\nDirectory: %s\nAgent: %s\nLaunch: maestro -no-worktree open %s\n", t.Slug, t.Worktree, t.Agent, t.Slug)
+				return nil
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Created %s\nBranch: %s\nWorktree: %s\nAgent: %s\nLaunch: maestro open %s\n", t.Slug, t.Branch, t.Worktree, t.Agent, t.Slug)
 			return nil
@@ -81,6 +84,13 @@ func newListCmd() *cobra.Command {
 				return nil
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
+			if s.NoWorktree {
+				fmt.Fprintln(w, "TASK\tTITLE\tSTATE\tAGENT")
+				for _, t := range tasks {
+					fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", t.Slug, t.Title, t.Lifecycle, t.Agent)
+				}
+				return w.Flush()
+			}
 			fmt.Fprintln(w, "TASK\tTITLE\tSTATE\tAGENT\tBRANCH\tPR\tCI\tREVIEW")
 			for _, t := range tasks {
 				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", t.Slug, t.Title, t.Lifecycle, t.Agent, t.Branch, t.PRURL, t.CIState, t.ReviewState)
@@ -96,7 +106,7 @@ func newListCmd() *cobra.Command {
 }
 
 func effectiveConfig(cmd *cobra.Command) (config.Config, error) {
-	repo, _ := git.Discover(cmd.Context(), ".")
+	repo, _ := app.Workspace(cmd.Context(), ".")
 	return config.Load(config.DefaultPaths(), repo.Root)
 }
 

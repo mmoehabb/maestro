@@ -8,6 +8,9 @@ import (
 )
 
 func (s *TaskService) Diff(ctx context.Context, task store.Task) (git.DiffResult, error) {
+	if s.NoWorktree {
+		return git.DiffResult{}, errNoWorktree
+	}
 	return git.WorktreeDiff(ctx, task.Worktree, task.BaseBranch)
 }
 

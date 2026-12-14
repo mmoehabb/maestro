@@ -12,7 +12,18 @@ import (
 )
 
 // Prompt returns the instruction for the agent to read the handoff file.
-func Prompt(worktree string) string {
+func Directory(taskID int64) string {
+	dir := filepath.Join(".maestro", "local")
+	if taskID != 0 {
+		dir = filepath.Join(dir, fmt.Sprint(taskID))
+	}
+	return dir
+}
+
+func Prompt(worktree string, taskIDs ...int64) string {
+	if len(taskIDs) != 0 && taskIDs[0] != 0 {
+		return fmt.Sprintf("Read %s first. Continue this task using its goal, notes and conversation.", filepath.Join(worktree, Directory(taskIDs[0]), "handoff.md"))
+	}
 	return fmt.Sprintf("Read %s first. Continue this task using its goal, notes, conversation and Git state.", filepath.Join(worktree, ".maestro", "local", "handoff.md"))
 }
 
@@ -102,7 +113,10 @@ func Build(h store.History, gitState, target string, budget int) string {
 	}
 	// Fixed context and Git state cannot consume the entire conversation budget.
 	prefix := clip(fixed.String(), budget/3)
-	gitSection := clip("\n## Git state\n"+gitState+"\n", budget/5)
+	gitSection := ""
+	if gitState != "" {
+		gitSection = clip("\n## Git state\n"+gitState+"\n", budget/5)
+	}
 	header := "\n## Conversation (oldest to newest)\n"
 	omission := "[Earlier conversation omitted]\n"
 	available := budget - len(prefix) - len(gitSection) - len(header) - len(omission)
@@ -162,6 +176,9 @@ func WithPrevious(h store.History, state, target string, budget int, previous st
 }
 
 // Write keeps launch-time context separate from the committed checkpoint.
-func Write(worktree, content string) error {
+func Write(worktree, content string, taskIDs ...int64) error {
+	if len(taskIDs) != 0 {
+		return portable.WriteFile(worktree, filepath.Join(Directory(taskIDs[0]), "handoff.md"), []byte(content))
+	}
 	return portable.WriteFile(worktree, filepath.Join(".maestro", "local", "handoff.md"), []byte(content))
 }

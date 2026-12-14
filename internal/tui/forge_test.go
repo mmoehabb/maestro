@@ -246,3 +246,32 @@ func TestFailedWorkflowReleasesOriginalTask(t *testing.T) {
 		})
 	}
 }
+
+func TestDirectoryModeDialogs(t *testing.T) {
+	m := testModel(t)
+	m.service.NoWorktree = true
+	m.dispatch("&")
+	if m.forgeUI == nil || m.forgeUI.action != "archive" || strings.Contains(m.forgeUI.View("", 24), "cleanup") {
+		t.Fatal("expected archive-only dialog")
+	}
+	for _, key := range "cf" {
+		if m.forgeKey(tea.KeyPressMsg{Code: key}) != nil || m.forgeUI.force {
+			t.Fatal("cleanup enabled")
+		}
+	}
+	if m.forgeKey(tea.KeyPressMsg{Code: 'k'}) == nil || !m.forgeUI.busy {
+		t.Fatal("archive unavailable")
+	}
+	m = testModel(t)
+	m.service.NoWorktree = true
+	m.service.Repo.DefaultBranch = ""
+	m.tabs = nil
+	m.Update(loadedMsg{})
+	if m.dialog == nil || strings.Contains(m.dialog.View(80, 24), "Base branch") {
+		t.Fatal("unexpected initial dialog")
+	}
+	m.dialogKey(tea.KeyPressMsg{Code: tea.KeyTab})
+	if m.dialog.field != 2 {
+		t.Fatal("base branch received focus")
+	}
+}

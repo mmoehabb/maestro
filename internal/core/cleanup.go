@@ -133,6 +133,10 @@ func (s *TaskService) reopen(ctx context.Context, task store.Task) (store.Task, 
 	if task.Lifecycle != "archived" && !task.CleanupPending {
 		return task, nil
 	}
+	if s.NoWorktree {
+		task.Lifecycle = "active"
+		return s.Store.SaveReopened(ctx, task)
+	}
 	p, err := s.Store.Portable(ctx, task.ID)
 	if err != nil {
 		return task, err

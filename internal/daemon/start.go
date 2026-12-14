@@ -14,7 +14,7 @@ import (
 )
 
 // Ensure serializes startup separately from the lifetime project lock.
-func Ensure(ctx context.Context, address, root, key string, paths config.Paths) error {
+func Ensure(ctx context.Context, address, root, key string, paths config.Paths, noWorktree bool) error {
 	lock := flock.New(filepath.Join(paths.DataDir, "locks", key+".startup.lock"))
 	ok, err := lock.TryLockContext(ctx, 50*time.Millisecond)
 	if err != nil {
@@ -42,7 +42,11 @@ func Ensure(ctx context.Context, address, root, key string, paths config.Paths) 
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(executable, "daemon", "serve", "--dir", root, "--data-dir", paths.DataDir, "--config-file", paths.ConfigFile)
+	args := []string{"daemon", "serve", "--dir", root, "--data-dir", paths.DataDir, "--config-file", paths.ConfigFile}
+	if noWorktree {
+		args = append(args, "--no-worktree")
+	}
+	cmd := exec.Command(executable, args...)
 	background(cmd)
 	logPath := filepath.Join(paths.DataDir, "locks", key+".daemon.log")
 	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)

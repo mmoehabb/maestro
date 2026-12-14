@@ -195,3 +195,72 @@ func testThreeTasksRestoreNativeSessions(t *testing.T, createCommand bool) {
 		}
 	}
 }
+
+func TestDirectoryWorkspaceConcurrentHandoffs(t *testing.T) {
+	t.Setenv("MAESTRO_TEST_HELPER", "1")
+	configureFakeAgentRace(t)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := app.WithNoWorktree(t.Context())
+	s, err := app.Open(ctx, t.TempDir(), config.Paths{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Store.Close() })
+	preset := config.Agent{
+		Cmd: exe, GenerateSessionID: true,
+		New: []string{"-test.run=TestAgentProcess", "--", "new", "{{.SessionID}}", "{{.Prompt}}"},
+	}
+	s.Config.Agents["fake"] = preset
+	s.Config.Agents["codex"] = config.Agent{
+		Cmd: exe, New: []string{"-test.run=TestAgentProcess", "--", "new", "discovery", "{{.Prompt}}"},
+	}
+	s.Config.Activity.IdleAfter = "80ms"
+	var tasks []store.Task
+	for _, name := range []string{"first task", "second task"} {
+		task, err := s.Create(ctx, core.NewTask{Title: name, Agent: "fake", Prompt: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tasks = append(tasks, task)
+	}
+	r, err := s.OpenRuntime()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Close() })
+	for _, task := range tasks {
+		if _, err = r.Start(task, 80, 24, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, task := range tasks {
+		if _, err = r.SwitchForce(ctx, task, "codex", 80, 24, false); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(task.Worktree, ".maestro", "local", fmt.Sprint(task.ID), "handoff.md")
+		content, err := os.ReadFile(path)
+		if err != nil || !strings.HasPrefix(string(content), "# Task: "+task.Title+"\n") || strings.Contains(string(content), "## Git state") {
+			t.Fatalf("unexpected handoff for %s: %q, %v", task.Title, content, err)
+		}
+	}
+
+	for _, task := range tasks {
+		deadline := time.Now().Add(8 * time.Second)
+		for {
+			pending, err := s.Store.PendingHandoff(ctx, task.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pending.ID == 0 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("handoff still pending for %s", task.Title)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+}

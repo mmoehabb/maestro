@@ -11,6 +11,8 @@ import (
 	"github.com/mmoehabb/maestro/internal/store"
 )
 
+var errNoWorktree = fmt.Errorf("operation unavailable in no-worktree mode")
+
 type WorkflowOptions struct {
 	Title, Body, Base, ExpectedHead string
 	BodySet                         bool
@@ -20,6 +22,9 @@ type WorkflowOptions struct {
 // Workflow is the CLI entry point. Runtime uses the same operations under its
 // project lock and per-task operation lock.
 func (s *TaskService) Workflow(ctx context.Context, slug, action string, opts WorkflowOptions) (store.Task, error) {
+	if s.NoWorktree && action != "archive" && action != "reopen" {
+		return store.Task{}, errNoWorktree
+	}
 	if s.Remote != nil {
 		var t store.Task
 		err := s.Remote.Call(ctx, "workflow", Request{Slug: slug, Action: action, Options: opts}, &t)
@@ -35,6 +40,9 @@ func (s *TaskService) Workflow(ctx context.Context, slug, action string, opts Wo
 }
 
 func (r *Runtime) Workflow(ctx context.Context, task store.Task, action string, opts WorkflowOptions) (store.Task, error) {
+	if r.Service.NoWorktree && action != "archive" && action != "reopen" {
+		return task, errNoWorktree
+	}
 	done, err := r.operation(task.ID)
 	if err != nil {
 		return task, err

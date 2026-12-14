@@ -212,6 +212,10 @@ func (m *Model) forgeKey(msg tea.KeyPressMsg) tea.Cmd {
 		if key == "n" {
 			m.forgeUI = nil
 		}
+	case "archive":
+		if key == "k" {
+			return m.workflow(d.task, "archive", core.WorkflowOptions{StopAgent: true})
+		}
 	case "cleanup":
 		if d.force {
 			if key == "enter" && d.confirm.Value() == d.task.Slug {
@@ -280,6 +284,8 @@ func (d *forgeDialog) View(method string, rows int) string {
 			return "No open PR. Create one with prefix P." + footer
 		}
 		return fmt.Sprintf("Merge PR #%d using %s?\n\n%s\nHead: %s\nCI: %s · Review: %s\n\nOnly committed, pushed changes are included.\n\ny merge · n cancel", d.task.PRNumber, method, d.task.PRURL, d.task.PRHeadSHA, d.task.CIState, d.task.ReviewState) + footer
+	case "archive":
+		return "Archive · " + d.task.Slug + "\n\nStops the agent and saves its final history. Files stay in place.\n\nk  Archive task" + footer
 	case "cleanup":
 		if d.force {
 			return "Force cleanup · " + d.task.Slug + "\n\nStops the agent and deletes all uncommitted files in its worktree.\nLocal commits are retained in a recovery ref; history stays saved.\n\nType the task slug to confirm, then Enter:\n" + d.confirm.View() + footer

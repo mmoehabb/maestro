@@ -66,10 +66,10 @@ func fuzzyScore(query, value string) (int, bool) {
 func (m *Model) paletteEntries() []paletteEntry {
 	entries := []paletteEntry{}
 	for _, a := range actions {
-		if a.key == ":" {
+		if a.key == ":" || m.gitActionUnavailable(a.key) {
 			continue
 		}
-		entries = append(entries, paletteEntry{label: a.label, key: a.key, disabled: m.disabled(a)})
+		entries = append(entries, paletteEntry{label: m.actionLabel(a), key: a.key, disabled: m.disabled(a)})
 	}
 	for _, t := range m.tabs {
 		entries = append(entries, paletteEntry{label: "Task: " + t.task.Title + " · " + t.task.Slug + " · " + t.task.Agent, taskID: t.task.ID})

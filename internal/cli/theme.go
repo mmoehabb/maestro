@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mmoehabb/maestro/internal/app"
 	"github.com/mmoehabb/maestro/internal/config"
-	"github.com/mmoehabb/maestro/internal/git"
 )
 
 func newThemeCmd() *cobra.Command {
@@ -19,7 +19,7 @@ func newThemeCmd() *cobra.Command {
 		ValidArgs: []string{"dark", "light", "catppuccin", "tokyo-night", "auto"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			paths := config.DefaultPaths()
-			repo, repoErr := git.Discover(cmd.Context(), ".")
+			repo, repoErr := app.Workspace(cmd.Context(), ".")
 			if local && repoErr != nil {
 				return fmt.Errorf("--local requires a Git checkout: %w", repoErr)
 			}

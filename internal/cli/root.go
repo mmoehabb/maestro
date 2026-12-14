@@ -26,6 +26,22 @@ func NewRootCmd(stdout, stderr io.Writer) *cobra.Command {
 		Args:          cobra.NoArgs,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return app.Run(cmd.Context(), ".", "", cmd.OutOrStdout()) },
 	}
+	var noWorktree bool
+	root.PersistentFlags().BoolVar(&noWorktree, "no-worktree", false, "Use the current directory without Git worktrees")
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		if !noWorktree {
+			return nil
+		}
+		cmd.SetContext(app.WithNoWorktree(cmd.Context()))
+		switch cmd.Name() {
+		case "push", "pr", "merge", "checkpoint", "restore":
+			return fmt.Errorf("%s is unavailable in no-worktree mode", cmd.Name())
+		}
+		if cmd.Name() == "auth" || (cmd.Parent() != nil && cmd.Parent().Name() == "auth") {
+			return fmt.Errorf("forge authentication is unavailable in no-worktree mode")
+		}
+		return nil
+	}
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.SetVersionTemplate("{{.Version}}\n")
@@ -78,7 +94,15 @@ func Execute() int {
 	if handled, code := git.RunAskpass(os.Args[1:], os.Stdout); handled {
 		return code
 	}
-	if err := NewRootCmd(os.Stdout, os.Stderr).Execute(); err != nil {
+	root := NewRootCmd(os.Stdout, os.Stderr)
+	args := append([]string(nil), os.Args[1:]...)
+	// Support the single-dash spelling as a leading option. Leave subcommand
+	// arguments to Cobra so a task title or prompt can contain the same text.
+	if len(args) > 0 && args[0] == "-no-worktree" {
+		args[0] = "--no-worktree"
+	}
+	root.SetArgs(args)
+	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, "maestro:", err)
 		return 1
 	}

@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"path/filepath"
 
+	"github.com/mmoehabb/maestro/internal/app"
 	"github.com/mmoehabb/maestro/internal/core"
 	"github.com/mmoehabb/maestro/internal/store"
 )
@@ -56,7 +58,11 @@ func (s *Server) openProject(r *http.Request, id int64) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.projects.open(r.Context(), project.ID, project.Root)
+	ctx := s.context()
+	if project.NoWorktree {
+		ctx = app.WithNoWorktree(ctx)
+	}
+	return s.projects.open(ctx, project.ID, project.Root)
 }
 
 func findTaskByID(tasks []store.Task, id int64) (store.Task, error) {
@@ -84,7 +90,8 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) addProject(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Path string `json:"path"`
+		Path       string `json:"path"`
+		NoWorktree bool   `json:"no_worktree"`
 	}
 	if !readJSON(w, r, &body) {
 		return
@@ -93,7 +100,11 @@ func (s *Server) addProject(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, "path is required")
 		return
 	}
-	project, err := s.AddDirectory(r.Context(), body.Path)
+	ctx := r.Context()
+	if body.NoWorktree {
+		ctx = app.WithNoWorktree(ctx)
+	}
+	project, err := s.AddDirectory(ctx, body.Path)
 	if err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
@@ -117,7 +128,7 @@ func (s *Server) projectDetail(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	tasks, err := s.store.Tasks(r.Context(), id, false)
+	tasks, err := handle.service.List(r.Context(), false)
 	if err != nil {
 		httpError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -136,12 +147,37 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	all := r.URL.Query().Get("archived") == "1"
-	tasks, err := s.store.Tasks(r.Context(), id, all)
+	tasks, err := s.projectTasks(r.Context(), id, all)
 	if err != nil {
 		httpError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, tasks)
+}
+
+func (s *Server) projectTasks(ctx context.Context, id int64, all bool) ([]store.Task, error) {
+	project, err := s.projectRow(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !project.NoWorktree {
+		return s.store.Tasks(ctx, id, all)
+	}
+	db, err := store.Open(ctx, filepath.Join(s.paths.DataDir, app.DirectoryDatabase))
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	projects, err := db.Projects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range projects {
+		if row.Root == project.Root {
+			return db.Tasks(ctx, row.ID, all)
+		}
+	}
+	return []store.Task{}, nil
 }
 
 func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {

@@ -46,11 +46,11 @@ func (r *registry) get(id int64) (*Project, bool) {
 }
 
 func (r *registry) add(ctx context.Context, db *store.Store, dir string) (store.Project, error) {
-	repo, err := git.Discover(ctx, dir)
+	repo, err := app.Workspace(ctx, dir)
 	if err != nil {
 		return store.Project{}, err
 	}
-	return db.EnsureProject(ctx, store.Project{Root: repo.Root, Remote: repo.Remote, DefaultBranch: repo.DefaultBranch})
+	return db.EnsureProject(ctx, store.Project{NoWorktree: app.NoWorktree(ctx), Root: repo.Root, Remote: repo.Remote, DefaultBranch: repo.DefaultBranch})
 }
 
 func (r *registry) open(ctx context.Context, id int64, root string) (*Project, error) {
@@ -517,6 +517,9 @@ func (p *Project) Restart(ctx context.Context, task store.Task) (store.Task, err
 
 // Diff returns the worktree diff against the task's base branch.
 func (p *Project) Diff(ctx context.Context, task store.Task) (git.DiffResult, error) {
+	if p.service.NoWorktree {
+		return git.DiffResult{}, errors.New("diff is unavailable in no-worktree mode")
+	}
 	return git.WorktreeDiff(ctx, task.Worktree, task.BaseBranch)
 }
 

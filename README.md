@@ -66,6 +66,9 @@ maestro service status
 maestro service stop                   # agents save their history first
 ```
 
+- In Add Project, select **Use existing directory (no worktree)** to run sessions
+  directly in the selected folder, including folders without Git. Maestro
+  saves this mode with the project.
 - The web app runs each project inside the server process, like a project
   daemon: the desktop TUI can attach to the same project while the web app is
   serving. If a daemon already owns the project, the web app attaches while

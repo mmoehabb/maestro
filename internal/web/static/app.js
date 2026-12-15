@@ -158,6 +158,7 @@ async function selectProject(id, taskID) {
   $("newSessionForm").classList.add("hidden");
   state.tasks = state.project.tasks || [];
   state.task = null;
+  $("sessionBase").hidden = state.project.no_worktree;
   $("crumb").textContent = baseName(state.project.root);
   $("sidebarProject").textContent = baseName(state.project.root);
   $("sidebarProject").title = state.project.root;
@@ -359,7 +360,7 @@ function renderStatusRow() {
   if (!task) return;
   $("taskTitle").textContent = baseName(state.project.root) + " / " + task.title;
   $("taskTitle").title = task.title;
-  $("worktree").replaceChildren(el("span", {title: task.worktree}, "Worktree  ·  " + task.branch), ...prBadges(task));
+  $("worktree").replaceChildren(el("span", {title: task.worktree}, state.project.no_worktree ? task.worktree : "Worktree  ·  " + task.branch), ...prBadges(task));
   const badges = $("taskBadges");
   badges.textContent = "";
   badges.append(lifecycleBadge(task), el("span", { class: "badge plain" }, task.agent));
@@ -431,10 +432,12 @@ function renderActions() {
   $("fullscreenBtn").hidden = !task;
   if (!task) return;
   const canWork = task.lifecycle !== "archived" && task.lifecycle !== "merged" && task.lifecycle !== "closed";
+  const gitEnabled = !state.project.no_worktree;
+  $("showDiff").hidden = !gitEnabled;
   const workflow = [];
-  if (canWork) workflow.push(() => workflowButton("Push", "push"));
-  if (canWork) workflow.push(() => workflowButton("Create PR", "pr"));
-  if (task.pr_state === "open") {
+  if (gitEnabled && canWork) workflow.push(() => workflowButton("Push", "push"));
+  if (gitEnabled && canWork) workflow.push(() => workflowButton("Create PR", "pr"));
+  if (gitEnabled && task.pr_state === "open") {
     workflow.push(() => workflowButton("Merge PR", "merge", { expected_head: task.pr_head_sha || "" },
       "Merge PR #" + task.pr_number + " into " + (task.pr_base || task.base_branch) + "?"));
   }
@@ -452,17 +455,17 @@ function renderActions() {
   }
   menu.append(menuItem("Switch agent…", task.agent, openSwitchDialog));
   menu.append(menuItem("Restart fresh", "new session", () => restartFresh()));
-  menu.append(menuItem("Diff against base", task.base_branch, openDiffDialog));
+  if (gitEnabled) menu.append(menuItem("Diff against base", task.base_branch, openDiffDialog));
   menu.append(menuItem("Timeline", "sessions & turns", openTimelineDialog));
   menu.append(menuItem("Notes…", "", openNotesDialog));
   menu.append(menuItem("Rename…", "", openRenameDialog));
-  menu.append(menuItem("Save checkpoint", "", () => saveCheckpoint()));
+  if (gitEnabled) menu.append(menuItem("Save checkpoint", "", () => saveCheckpoint()));
   menu.append(menuItem("Stop agent", "", () => stopAgent(), true));
   if (task.lifecycle === "archived") {
-    menu.append(menuItem("Reopen", "restore the worktree", () => reopenTask()));
+    menu.append(menuItem("Reopen", gitEnabled ? "restore the worktree" : "", () => reopenTask()));
   } else {
-    menu.append(menuItem("Archive", "keep the worktree", () => archiveTask()));
-    menu.append(menuItem("Cleanup", "archive & remove worktree", () => cleanupTask(), true));
+    menu.append(menuItem("Archive", gitEnabled ? "keep the worktree" : "", () => archiveTask()));
+    if (gitEnabled) menu.append(menuItem("Cleanup", "archive & remove worktree", () => cleanupTask(), true));
   }
 }
 
@@ -542,15 +545,16 @@ function openTerminal(task) {
     if (termState.interactive) fitTerminal();
   });
   termState.observer.observe(container);
-  container.addEventListener("mousedown", () => inst.focus());
+  container.onclick = () => inst.focus();
   connectTerminal(task.id);
   requestAnimationFrame(() => {
     fitTerminal();
-    inst.focus();
+    if (!matchMedia("(any-pointer: coarse)").matches) inst.focus();
   });
 }
 
 function destroyTerminal() {
+  $("terminal").onclick = null;
   termState.stopped = true;
   termState.interactive = false;
   exitFullscreen();
@@ -670,8 +674,22 @@ function initTouchKeys() {
   for (const button of document.querySelectorAll("#touchKeys button")) {
     button.addEventListener("pointerdown", (event) => {
       event.preventDefault();
-      sendRawInput(touchKeys[button.dataset.key] || "");
     });
+    button.addEventListener("click", () => sendRawInput(touchKeys[button.dataset.key]));
+  }
+}
+
+function syncTerminalViewport() {
+  const viewport = window.visualViewport;
+  const app = $("app");
+  const typing = $("terminal").contains(document.activeElement);
+  if (typing && matchMedia("(any-pointer: coarse)").matches &&
+      viewport.scale === 1 && viewport.height < document.documentElement.clientHeight) {
+    app.style.setProperty("--keyboard-viewport-height", viewport.height + "px");
+    app.style.setProperty("--keyboard-viewport-top", viewport.offsetTop + "px");
+  } else {
+    app.style.removeProperty("--keyboard-viewport-height");
+    app.style.removeProperty("--keyboard-viewport-top");
   }
 }
 
@@ -721,6 +739,7 @@ let pickerPath = "";
 
 function openPicker() {
   $("pickerManual").value = "";
+  $("pickerNoWorktree").checked = false;
   $("pickerDialog").showModal();
   browseTo("");
 }
@@ -754,7 +773,7 @@ async function browseTo(path) {
 async function addProjectAt(path) {
   if (!path) return;
   try {
-    const project = await post("/api/projects", { path });
+    const project = await post("/api/projects", { path, no_worktree: $("pickerNoWorktree").checked });
     $("pickerDialog").close();
     await loadProjects();
     await selectProject(project.id);
@@ -1380,7 +1399,7 @@ $("newSessionForm").addEventListener("submit", async (event) => {
     const result = await post("/api/projects/" + state.project.id + "/tasks", {
       title: $("sessionTitle").value,
       agent: $("sessionAgent").value,
-      base: $("sessionBase").value,
+      base: state.project.no_worktree ? "" : $("sessionBase").value,
       prompt: $("sessionPrompt").value,
     });
     $("newSessionForm").classList.add("hidden");
@@ -1468,4 +1487,10 @@ $("confirmOk").addEventListener("click", confirmDialogOk);
 
 initSplitter();
 initTouchKeys();
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", syncTerminalViewport);
+  window.visualViewport.addEventListener("scroll", syncTerminalViewport);
+  $("terminal").addEventListener("focusin", syncTerminalViewport);
+  $("terminal").addEventListener("focusout", () => requestAnimationFrame(syncTerminalViewport));
+}
 boot();

@@ -68,7 +68,7 @@ func New(ctx context.Context, paths config.Paths, options AuthOptions) (*Server,
 // Handler exposes the HTTP handler for tests.
 func (s *Server) Handler() http.Handler { return s.mux }
 
-// AddDirectory validates a directory as a Git repository and registers it.
+// AddDirectory validates and registers a workspace in the mode set by ctx.
 func (s *Server) AddDirectory(ctx context.Context, dir string) (store.Project, error) {
 	return s.projects.add(ctx, s.store, dir)
 }

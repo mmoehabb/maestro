@@ -7,7 +7,7 @@ import (
 
 // Projects lists every registered, visible project, oldest first.
 func (s *Store) Projects(ctx context.Context) ([]Project, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, root, remote, default_branch FROM projects WHERE hidden = 0 ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, root, remote, default_branch, no_worktree FROM projects WHERE hidden = 0 ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -15,7 +15,7 @@ func (s *Store) Projects(ctx context.Context) ([]Project, error) {
 	projects := []Project{}
 	for rows.Next() {
 		var p Project
-		if err := rows.Scan(&p.ID, &p.Root, &p.Remote, &p.DefaultBranch); err != nil {
+		if err := rows.Scan(&p.ID, &p.Root, &p.Remote, &p.DefaultBranch, &p.NoWorktree); err != nil {
 			return nil, err
 		}
 		projects = append(projects, p)

@@ -360,30 +360,46 @@ button:disabled { opacity: .55; cursor: default; transform: none; }
   .empty { padding: 20px; }
 }
 
-#touchKeys {
-  display: none;
-  gap: 6px;
-  overflow-x: auto;
-  overscroll-behavior: contain;
-  padding: 0 2px;
-  scrollbar-width: none;
-}
-#touchKeys::-webkit-scrollbar { display: none; }
-#touchKeys button {
+#touchKeyboard {
   flex: none;
-  min-height: 40px;
-  min-width: 44px;
-  padding: 4px 12px;
-  font-size: 14px;
-  touch-action: manipulation;
+  max-height: 65dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 3px max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+  background: var(--panel);
+  border-top: 1px solid var(--border-soft);
 }
+.keyboard-controls {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.keyboard-controls button {
+  padding-inline: 6px;
+  font-size: 12px;
+}
+.touch-key-row {
+  display: flex;
+  gap: 3px;
+  margin-top: 3px;
+}
+.touch-key-row button {
+  flex: 1;
+  min-width: 0;
+  min-height: clamp(28px, 7dvh, 44px);
+  height: auto;
+  padding: 0 2px;
+  font-size: clamp(12px, 3.6vw, 16px);
+  touch-action: manipulation;
+  user-select: none;
+}
+.touch-key-row .touch-space { flex: 4; }
+#touchKeyboard button[aria-pressed=true] { background: var(--accent); color: white; }
 #terminalWrap, #terminal .xterm-viewport { overscroll-behavior: contain; }
 
-@media (max-width: 880px) and (pointer: coarse) {
-  #touchKeys {
-    display: flex;
-    padding-bottom: calc(6px + env(safe-area-inset-bottom));
-  }
+@media (max-height: 440px) {
+  .keyboard-controls button { min-height: 28px; height: 28px; }
+  .detail:has(#touchKeyboard:not([hidden])) #worktree { display: none; }
 }
 
 /* Session workspace */

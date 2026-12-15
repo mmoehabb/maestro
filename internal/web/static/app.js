@@ -26,6 +26,7 @@ const termState = {
 };
 
 const $ = (id) => document.getElementById(id);
+const mobileTerminal = matchMedia("(pointer: coarse) and (max-width: 880px), (pointer: coarse) and (max-height: 540px)");
 
 function el(tag, attrs, ...children) {
   const node = document.createElement(tag);
@@ -528,11 +529,13 @@ function openTerminal(task) {
   inst.open(container);
   termState.inst = inst;
   termState.fit = fit;
+  syncTouchKeyboard();
   inst.onData((data) => {
-    if (termState.interactive && wsOpen()) termState.ws.send(JSON.stringify({ type: "input", data }));
-  });
-  inst.onResize(({ cols, rows }) => {
-    if (termState.interactive && wsOpen()) termState.ws.send(JSON.stringify({ type: "resize", cols, rows }));
+    if (deviceKeyboard && mobileTerminal.matches && touchModifiers.size && data) {
+      if (data.length === 1) data = touchKeyData(data);
+      resetTouchModifiers();
+    }
+    sendRawInput(data);
   });
   inst.attachCustomKeyEventHandler((event) => {
     if (event.type === "keydown" && event.key === "Escape" && isFullscreen()) {
@@ -545,11 +548,13 @@ function openTerminal(task) {
     if (termState.interactive) fitTerminal();
   });
   termState.observer.observe(container);
-  container.onclick = () => inst.focus();
+  container.onclick = () => {
+    if (!inst.textarea.readOnly) inst.focus();
+  };
   connectTerminal(task.id);
   requestAnimationFrame(() => {
     fitTerminal();
-    if (!matchMedia("(any-pointer: coarse)").matches) inst.focus();
+    if (termState.inst === inst && !mobileTerminal.matches) inst.focus();
   });
 }
 
@@ -557,6 +562,7 @@ function destroyTerminal() {
   $("terminal").onclick = null;
   termState.stopped = true;
   termState.interactive = false;
+  syncTouchKeyboard();
   exitFullscreen();
   if (termState.ws) {
     termState.ws.onclose = null;
@@ -592,7 +598,10 @@ function connectTerminal(taskId) {
     handleStreamMessage(taskId, msg);
   };
   ws.onclose = () => {
+    if (termState.ws !== ws) return;
     termState.ws = null;
+    termState.interactive = false;
+    syncTouchKeyboard();
     if (termState.taskId !== taskId || termState.stopped) return;
     termState.retry++;
     const delay = Math.min(5000, 400 * Math.pow(2, termState.retry));
@@ -611,13 +620,16 @@ function handleStreamMessage(taskId, msg) {
   if (termState.taskId !== taskId) return;
   if (msg.type === "hello") {
     termState.interactive = !!msg.interactive;
+    syncTouchKeyboard();
     setDetailNotice(msg.notice);
     renderStatusRow();
-    if (termState.interactive) fitTerminal();
+    fitTerminal(true);
     return;
   }
   if (msg.type === "error") {
     termState.stopped = true;
+    termState.interactive = false;
+    syncTouchKeyboard();
     setDetailNotice(msg.error);
     toast(msg.error, "bad");
     return;
@@ -654,43 +666,212 @@ function applyFrame(f) {
   setAgentState(f.state);
 }
 
-function fitTerminal() {
-  if (!termState.inst || !termState.fit || !termState.interactive) return;
-  try { termState.fit.fit(); } catch { /* container may be hidden */ }
+function fitTerminal(force = false) {
+  const { inst, fit, interactive } = termState;
+  if (!inst || !fit || !interactive || !wsOpen()) return;
+  const { cols, rows } = inst;
+  try { fit.fit(); } catch { return; }
+  if (force || cols !== inst.cols || rows !== inst.rows) {
+    termState.ws.send(JSON.stringify({ type: "resize", cols: inst.cols, rows: inst.rows }));
+  }
 }
-
-// Raw input from on-screen touch keys; the server-side screen reflects
-// the application's own echo, so nothing is rendered locally.
-const touchKeys = {
-  left: "\x1b[D", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C",
-  tab: "\t", esc: "\x1b", ctrlc: "\x03", enter: "\r",
-};
 
 function sendRawInput(data) {
-  if (termState.interactive && wsOpen()) termState.ws.send(JSON.stringify({ type: "input", data }));
+  if (data && termState.interactive && wsOpen()) {
+    termState.ws.send(JSON.stringify({ type: "input", data }));
+  }
 }
 
-function initTouchKeys() {
-  for (const button of document.querySelectorAll("#touchKeys button")) {
-    button.addEventListener("pointerdown", (event) => {
-      event.preventDefault();
-    });
-    button.addEventListener("click", () => sendRawInput(touchKeys[button.dataset.key]));
+const terminalKeys = { Esc: "\x1b", Tab: "\t", Enter: "\r", Backspace: "\x7f", Space: " " };
+const cursorKeys = { Left: "D", Up: "A", Down: "B", Right: "C" };
+const touchModifiers = new Set();
+const modifierButtons = new Map();
+let deviceKeyboard = false;
+let repeatPointer = null;
+let touchRepeatTimer = 0;
+
+function resetTouchModifiers() {
+  touchModifiers.clear();
+  for (const button of modifierButtons.values()) button.setAttribute("aria-pressed", "false");
+}
+
+function touchKeyData(key) {
+  const shift = touchModifiers.has("Shift");
+  const ctrl = touchModifiers.has("Ctrl");
+  const alt = touchModifiers.has("Alt");
+  if (cursorKeys[key]) {
+    const modifier = 1 + Number(shift) + 2 * Number(alt) + 4 * Number(ctrl);
+    return "\x1b[" + (modifier === 1 ? "" : "1;" + modifier) + cursorKeys[key];
   }
+
+  let data = terminalKeys[key] ?? (shift ? key.toUpperCase() : key);
+  if (shift && key === "Tab") data = "\x1b[Z";
+  if (ctrl && key === "Backspace") data = "\b";
+  if (ctrl && data.length === 1) {
+    const code = data.toUpperCase().charCodeAt(0);
+    if (code >= 64 && code <= 95) data = String.fromCharCode(code - 64);
+    if (data === " ") data = "\x00";
+    if (code >= 51 && code <= 55) data = String.fromCharCode(code - 51 + 27);
+    if (data === "8") data = "\x7f";
+    if (data === "?") data = "\x7f";
+  }
+  return (alt ? "\x1b" : "") + data;
+}
+
+function stopTouchRepeat() {
+  clearTimeout(touchRepeatTimer);
+  repeatPointer = null;
 }
 
 function syncTerminalViewport() {
   const viewport = window.visualViewport;
   const app = $("app");
-  const typing = $("terminal").contains(document.activeElement);
-  if (typing && matchMedia("(any-pointer: coarse)").matches &&
-      viewport.scale === 1 && viewport.height < document.documentElement.clientHeight) {
+  const textarea = termState.inst?.textarea;
+  if (viewport && textarea && !textarea.readOnly && document.activeElement === textarea &&
+      matchMedia("(any-pointer: coarse)").matches && viewport.scale === 1 &&
+      viewport.height < document.documentElement.clientHeight) {
     app.style.setProperty("--keyboard-viewport-height", viewport.height + "px");
     app.style.setProperty("--keyboard-viewport-top", viewport.offsetTop + "px");
   } else {
     app.style.removeProperty("--keyboard-viewport-height");
     app.style.removeProperty("--keyboard-viewport-top");
   }
+}
+
+function syncTouchKeyboard() {
+  const textarea = termState.inst?.textarea;
+  if (textarea) {
+    // xterm can focus its textarea internally on a tap. Read-only keeps
+    // the native keyboard closed even on browsers that ignore inputmode.
+    textarea.readOnly = mobileTerminal.matches && !deviceKeyboard;
+    if (textarea.readOnly) textarea.inputMode = "none";
+    else textarea.removeAttribute("inputmode");
+  }
+  syncTerminalViewport();
+  const keyboard = $("touchKeyboard");
+  keyboard.hidden = !mobileTerminal.matches || !termState.interactive || !wsOpen();
+  if (keyboard.hidden) {
+    stopTouchRepeat();
+    resetTouchModifiers();
+  }
+}
+
+function initTouchKeyboard() {
+  const keys = $("touchKeys");
+  const toggle = $("toggleTouchKeyboard");
+  const labels = {
+    Left: "←", Up: "↑", Down: "↓", Right: "→",
+    Shift: "⇧", Backspace: "⌫", Enter: "↵",
+  };
+  const letterRows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+  const symbolRows = ["!@#$%^&*()", "-_=+[]{}\\|", ";:'\",.<>/?", "\x60~"];
+  let symbols = false;
+
+  function makeKey(key) {
+    const button = el("button", { type: "button" }, labels[key] ?? key);
+    if (labels[key]) button.setAttribute("aria-label", key);
+    const modifier = ["Shift", "Ctrl", "Alt"].includes(key);
+    if (modifier) {
+      button.setAttribute("aria-pressed", String(touchModifiers.has(key)));
+      modifierButtons.set(key, button);
+    }
+
+    function activate() {
+      stopTouchRepeat();
+      if (modifier) {
+        if (touchModifiers.has(key)) touchModifiers.delete(key);
+        else touchModifiers.add(key);
+        button.setAttribute("aria-pressed", String(touchModifiers.has(key)));
+      } else if (key === "Symbols" || key === "ABC") {
+        const restoreFocus = document.activeElement === button;
+        resetTouchModifiers();
+        symbols = !symbols;
+        renderTypingKeys();
+        if (restoreFocus) typingKeys.querySelector("[data-layer]").focus({ preventScroll: true });
+      } else {
+        const data = touchKeyData(key);
+        sendRawInput(data);
+        resetTouchModifiers();
+        return data;
+      }
+    }
+
+    const repeatable = key.length === 1 || key === "Backspace" || key === "Space" || key in cursorKeys;
+    button.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      // Send in press order even when two fingers release in reverse order.
+      const data = activate();
+      if (!repeatable) return;
+      button.setPointerCapture(event.pointerId);
+      repeatPointer = event.pointerId;
+      function repeat() {
+        sendRawInput(data);
+        touchRepeatTimer = setTimeout(repeat, 75);
+      }
+      touchRepeatTimer = setTimeout(repeat, 400);
+    });
+    for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      button.addEventListener(event, (event) => {
+        if (event.pointerId === repeatPointer) stopTouchRepeat();
+      });
+    }
+    button.addEventListener("contextmenu", (event) => event.preventDefault());
+    button.addEventListener("click", (event) => {
+      // Keyboard and assistive activation have no preceding pointer press.
+      if (event.detail === 0) activate();
+    });
+    return button;
+  }
+
+  function row(items) {
+    return el("div", { class: "touch-key-row" }, ...items.map(makeKey));
+  }
+
+  const typingKeys = el("div");
+  keys.append(row(["Esc", "Tab", "Ctrl", "Alt", "Left", "Up", "Down", "Right"]), typingKeys);
+
+  function renderTypingKeys() {
+    const rows = symbols
+      ? symbolRows.slice(0, 3).map((line) => row([...line]))
+      : [row([..."1234567890"]), ...letterRows.slice(0, 2).map((line) => row([...line]))];
+    rows.push(row(symbols
+      ? [...symbolRows[3], "Backspace"]
+      : ["Shift", ...letterRows[2], "Backspace"]));
+    const bottom = row([symbols ? "ABC" : "Symbols", "Space", "Enter"]);
+    bottom.firstElementChild.dataset.layer = "";
+    bottom.children[1].classList.add("touch-space");
+    bottom.lastElementChild.classList.add("primary");
+    typingKeys.replaceChildren(...rows, bottom);
+  }
+
+  const mode = $("keyboardMode");
+  mode.addEventListener("click", () => {
+    stopTouchRepeat();
+    resetTouchModifiers();
+    termState.inst.blur();
+    deviceKeyboard = !deviceKeyboard;
+    typingKeys.hidden = deviceKeyboard;
+    mode.textContent = deviceKeyboard ? "Use Maestro keyboard" : "Use device keyboard";
+    syncTouchKeyboard();
+    if (deviceKeyboard) termState.inst.focus();
+  });
+
+  toggle.addEventListener("click", () => {
+    keys.hidden = !keys.hidden;
+    toggle.setAttribute("aria-expanded", String(!keys.hidden));
+    toggle.textContent = keys.hidden ? "Show keyboard" : "Hide keyboard";
+    stopTouchRepeat();
+    resetTouchModifiers();
+  });
+
+  window.visualViewport?.addEventListener("resize", syncTerminalViewport);
+  window.visualViewport?.addEventListener("scroll", syncTerminalViewport);
+  $("terminal").addEventListener("focusin", syncTerminalViewport);
+  $("terminal").addEventListener("focusout", () => requestAnimationFrame(syncTerminalViewport));
+  window.addEventListener("blur", stopTouchRepeat);
+  mobileTerminal.addEventListener("change", syncTouchKeyboard);
+  renderTypingKeys();
 }
 
 let fitTimer = 0;
@@ -1486,11 +1667,5 @@ $("confirmCancel").addEventListener("click", () => { confirmAction = null; $("co
 $("confirmOk").addEventListener("click", confirmDialogOk);
 
 initSplitter();
-initTouchKeys();
-if (window.visualViewport) {
-  window.visualViewport.addEventListener("resize", syncTerminalViewport);
-  window.visualViewport.addEventListener("scroll", syncTerminalViewport);
-  $("terminal").addEventListener("focusin", syncTerminalViewport);
-  $("terminal").addEventListener("focusout", () => requestAnimationFrame(syncTerminalViewport));
-}
+initTouchKeyboard();
 boot();

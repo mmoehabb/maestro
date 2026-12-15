@@ -82,6 +82,13 @@ function show(id) {
 
 function showLogin() {
   state.authed = false;
+  selection++;
+  taskRequest++;
+  clearInterval(state.timers.tasks);
+  state.project = state.task = null;
+  state.projects = [];
+  openDetail(null);
+  $("app").classList.add("locked");
   $("logoutBtn").classList.add("hidden");
   destroyTerminal();
   show("loginView");
@@ -89,7 +96,7 @@ function showLogin() {
 }
 
 function baseName(path) {
-  const parts = path.split("/");
+  const parts = path.split(/[\\/]/);
   const name = parts[parts.length - 1];
   return name || path;
 }
@@ -116,56 +123,55 @@ function exitFullscreen() {
 
 // ---------- sidebar levels ----------
 
-function showProjectsLevel() {
-  $("projectsLevel").classList.remove("hidden");
-  $("sessionsLevel").classList.add("hidden");
-}
-
-function showSessionsLevel() {
-  $("sessionsLevel").classList.remove("hidden");
-  $("projectsLevel").classList.add("hidden");
-}
-
 function renderProjects() {
-  const list = $("projectList");
-  list.textContent = "";
+  const select = $("projectList");
+  const filter = select.value;
+  select.replaceChildren(el("option", {value: ""}, "All projects"));
   for (const project of state.projects) {
-    list.append(el("li", {
-      class: state.project && state.project.id === project.id ? "active" : "",
-      onclick: () => { closeDrawer(); selectProject(project.id); },
-      role: "button", tabindex: "0",
-    },
-      el("span", { class: "dot" + (project.open ? " on" : "") }),
-      el("span", { class: "name" }, project.root),
-    ));
+    select.append(el("option", {value: project.id, title: project.root}, project.root));
   }
+  select.value = filter;
+  $("newSessionBtn").disabled = !state.project;
+  $("sessionsLevel").classList.toggle("hidden", !state.projects.length);
 }
 
+let selection = 0;
 async function loadProjects() {
   state.projects = await api("/api/projects");
   renderProjects();
 }
 
-async function selectProject(id) {
-  destroyTerminal();
+async function selectProject(id, taskID) {
+  const request = ++selection;
   try {
-    state.project = await api("/api/projects/" + id);
+    const project = await api("/api/projects/" + id);
+    if (request !== selection) return;
+    state.project = project;
   } catch (err) {
+    $("projectList").value = "";
+    renderTasks();
     toast(err.message, "bad");
     return;
   }
+  clearInterval(state.timers.tasks);
+  if ($("projectList").value) $("projectList").value = id;
+  $("newSessionForm").classList.add("hidden");
+  state.tasks = state.project.tasks || [];
   state.task = null;
   $("crumb").textContent = baseName(state.project.root);
   $("sidebarProject").textContent = baseName(state.project.root);
   $("sidebarProject").title = state.project.root;
   state.agents = state.project.agents || [];
   state.defaultAgent = state.project.default_agent || "";
+  const keepDrawer = $("sidebar").classList.contains("open") && !taskID;
   show("projectView");
-  showSessionsLevel();
+  if (keepDrawer) toggleDrawer();
+  openDetail(null);
   renderProjects();
   renderNewSessionForm();
-  await loadTasks();
-  openDetail(null);
+  await loadTasks(true);
+  if (request !== selection) return;
+  if (taskID) openDetail(state.tasks.find(t => t.id === taskID) || null);
   scheduleTaskPolling();
 }
 
@@ -184,6 +190,10 @@ function closeDrawer() {
 }
 
 function toggleDrawer() {
+  if (!isNarrow()) {
+    $("app").classList.toggle("collapsed");
+    return;
+  }
   const open = !$("sidebar").classList.contains("open");
   $("sidebar").classList.toggle("open", open);
   $("scrim").hidden = !open;
@@ -209,33 +219,62 @@ function prBadges(task) {
   return badges;
 }
 
-function renderTasks() {
-  const list = $("taskList");
-  list.textContent = "";
-  if (!state.tasks.length) {
-    list.append(el("li", { class: "muted", style: "cursor:default" }, "No sessions yet."));
-  }
-  for (const task of state.tasks) {
-    const badges = el("span", { class: "badges", style: "margin:0" }, lifecycleBadge(task), ...prBadges(task));
-    list.append(el("li", {
-      class: state.task && state.task.id === task.id ? "active" : "",
-      onclick: () => { openDetail(task); },
-      role: "button", tabindex: "0",
-    },
-      el("span", { class: "name" }, task.title),
-      badges,
-    ));
-  }
+function age(timestamp) {
+  const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+  if (minutes < 1) return "now";
+  if (minutes < 60) return minutes + "m";
+  if (minutes < 1440) return Math.floor(minutes / 60) + "h";
+  return Math.floor(minutes / 1440) + "d";
 }
 
-async function loadTasks() {
-  if (!state.project) return;
-  try {
-    state.tasks = await api("/api/projects/" + state.project.id + "/tasks");
-  } catch (err) {
-    toast(err.message, "bad");
-    return;
+function renderTasks() {
+  const query = $("search").value.toLowerCase().trim();
+  const active = $("taskList");
+  const done = $("completed").lastElementChild;
+  const focused = document.activeElement.dataset?.session;
+  active.replaceChildren();
+  done.replaceChildren();
+  for (const project of state.projects) {
+    const current = project.id === state.project?.id;
+    if ($("projectList").value && !current) continue;
+    for (const task of (current ? state.tasks : project.tasks) || []) {
+      if (![project.root, task.title, task.branch, task.agent].join(" ").toLowerCase().includes(query)) continue;
+      const selected = current && state.task?.id === task.id;
+      const row = el("button", {
+        class: "session", "aria-current": String(selected), "data-session": task.id,
+        onclick: () => current ? openDetail(task) : selectProject(project.id, task.id),
+      },
+        el("small", {title: project.root}, el("b", {title: task.agent}, task.agent?.[0]?.toUpperCase()),
+          el("span", {}, baseName(project.root)), age(task.updated_at)),
+        el("span", {title: task.title}, task.title),
+        el("small", {}, el("span", {title: task.branch}, task.branch), lifecycleBadge(task)));
+      const completed = ["merged", "closed", "archived"].includes(task.lifecycle);
+      (completed ? done : active).append(row);
+      if (focused === String(task.id)) row.focus({preventScroll:true});
+    }
   }
+  $("completed").hidden = !done.childElementCount;
+  $("completed").firstElementChild.textContent = "Completed (" + done.childElementCount + ")";
+  if (!active.childElementCount) active.append(el("p", {class:"muted"}, query ? "No matching active sessions" : "No active sessions"));
+}
+
+let taskRequest = 0;
+async function loadTasks(all = false) {
+  const project = state.project;
+  if (!project) return;
+  const request = ++taskRequest;
+  const targets = state.projects.filter(p => p.id === project.id || (all && !$("projectList").value));
+  await Promise.all(targets.map(async p => {
+    try {
+      const tasks = await api("/api/projects/" + p.id + "/tasks?archived=1");
+      if (request !== taskRequest) return;
+      p.tasks = tasks || [];
+      if (p.id === project.id) state.tasks = p.tasks;
+    } catch (err) {
+      toast(err.message, "bad");
+    }
+  }));
+  if (request !== taskRequest || project !== state.project) return;
   renderTasks();
   if (state.task) {
     const fresh = state.tasks.find((t) => t.id === state.task.id);
@@ -250,16 +289,20 @@ async function loadTasks() {
 
 function scheduleTaskPolling() {
   clearInterval(state.timers.tasks);
+  let ticks = 0;
   state.timers.tasks = setInterval(() => {
     if (document.hidden || !state.project) return;
-    loadTasks();
+    loadTasks(++ticks % 6 === 0);
   }, 2500);
 }
 
 // ---------- detail (status row + terminal) ----------
 
 function openDetail(task) {
+  closeDiff();
+  if (!task) closeActionsMenu();
   state.task = task;
+  $("topbar").hidden = !!task;
   $("detailView").classList.toggle("hidden", !task);
   $("emptySession").classList.toggle("hidden", !!task);
   renderTasks();
@@ -314,10 +357,12 @@ function setDetailNotice(notice) {
 function renderStatusRow() {
   const task = state.task;
   if (!task) return;
-  $("taskTitle").textContent = task.title;
+  $("taskTitle").textContent = baseName(state.project.root) + " / " + task.title;
+  $("taskTitle").title = task.title;
+  $("worktree").replaceChildren(el("span", {title: task.worktree}, "Worktree  ·  " + task.branch), ...prBadges(task));
   const badges = $("taskBadges");
   badges.textContent = "";
-  badges.append(lifecycleBadge(task), el("span", { class: "badge plain" }, task.agent), ...prBadges(task));
+  badges.append(lifecycleBadge(task), el("span", { class: "badge plain" }, task.agent));
   paintAgentBadge();
   if (termState.notice) setDetailNotice(termState.notice);
   renderActions();
@@ -326,9 +371,9 @@ function renderStatusRow() {
 // Minimal icons for the compact workflow buttons. The accessible name stays on
 // the button, so the glyphs are decorative.
 const workflowIcons = {
-  "Push": "\u2191",
-  "Create PR": "\u25c2",
-  "Merge PR": "\u21c4",
+  "Push": "M12 17V3m-6 6 6-6 6 6M4 16v5h16v-5",
+  "Create PR": "M6 8v8M6 4a2 2 0 1 0 .01 0M6 16a2 2 0 1 0 .01 0M18 16a2 2 0 1 0 .01 0M18 16V9q0-3-3-3h-3m3-3-3 3 3 3",
+  "Merge PR": "M6 8v8M6 4a2 2 0 1 0 .01 0M6 16a2 2 0 1 0 .01 0M18 16a2 2 0 1 0 .01 0M6 8q0 7 10 9",
 };
 
 function workflowButton(label, action, extra, confirmMsg) {
@@ -350,8 +395,8 @@ function workflowButton(label, action, extra, confirmMsg) {
       }
     },
   },
-    icon ? el("span", { class: "btn-icon", "aria-hidden": "true" }, icon) : null,
-    " " + label,
+    svgIcon(icon),
+    el("span", {class:"workflow-label"}, " " + label),
   );
 }
 
@@ -464,10 +509,10 @@ function openTerminal(task) {
     scrollback: 0,
     convertEol: false,
     theme: {
-      background: "#0e1116",
-      foreground: "#c9d0da",
+      background: "#0c0c0d",
+      foreground: "#dedede",
       cursor: "#8c9cc0",
-      cursorAccent: "#0e1116",
+      cursorAccent: "#0c0c0d",
       selectionBackground: "rgba(127, 143, 176, .28)",
       black: "#333a44", red: "#b57572", green: "#7c9f83", yellow: "#b3975c",
       blue: "#7186a6", magenta: "#93809e", cyan: "#6f939c", white: "#c4cbd4",
@@ -638,10 +683,10 @@ function fitTerminalSoon() {
 
 // ---------- sidebar splitter ----------
 
-function initSplitter() {
-  const splitter = $("sidebarSplitter");
-  const sidebar = $("sidebar");
-  const saved = localStorage.getItem("maestro.sidebarWidth");
+function initSplitter(panel = "sidebar", direction = 1) {
+  const splitter = $(panel === "sidebar" ? "sidebarSplitter" : "diffSplitter");
+  const sidebar = $(panel);
+  const saved = localStorage.getItem("maestro." + panel + "Width");
   if (saved) sidebar.style.width = parseInt(saved, 10) + "px";
   let dragging = false;
   let startX = 0;
@@ -655,7 +700,7 @@ function initSplitter() {
   });
   splitter.addEventListener("pointermove", (e) => {
     if (!dragging) return;
-    const width = Math.min(Math.max(startW + e.clientX - startX, 220), window.innerWidth - 420);
+    const width = Math.min(Math.max(startW + direction * (e.clientX - startX), direction === 1 ? 220 : 310), window.innerWidth - 420);
     sidebar.style.width = width + "px";
     fitTerminalSoon();
   });
@@ -663,7 +708,7 @@ function initSplitter() {
     if (!dragging) return;
     dragging = false;
     splitter.classList.remove("dragging");
-    localStorage.setItem("maestro.sidebarWidth", String(sidebar.offsetWidth));
+    localStorage.setItem("maestro." + panel + "Width", String(sidebar.offsetWidth));
     fitTerminalSoon();
   };
   splitter.addEventListener("pointerup", stop);
@@ -737,9 +782,10 @@ async function confirmRemove() {
     destroyTerminal();
     openDetail(null);
     state.project = null;
-    showProjectsLevel();
+
     await loadProjects();
     if (!state.projects.length) show("projectsView");
+    else await selectProject(state.projects[0].id);
     toast("Project hidden. Sessions and history are kept.", "ok");
   } catch (err) {
     toast(err.message, "bad");
@@ -929,32 +975,85 @@ async function saveRename() {
 
 // ---------- diff ----------
 
-async function openDiffDialog() {
-  const task = state.task;
-  if (!task) return;
-  $("diffText").textContent = "Loading diff…";
-  $("diffMeta").textContent = "";
-  $("diffDialog").showModal();
-  await refreshDiff();
+let diffRequest = 0;
+
+function closeDiff() {
+  diffRequest++;
+  $("diffPanel").hidden = true;
+  $("expand").setAttribute("aria-pressed", "false");
+  $("diffText").replaceChildren();
+}
+
+function openDiffDialog() {
+  $("diffPanel").hidden = false;
+  $("diffClose").focus();
+  refreshDiff();
+}
+
+function highlight(node, code) {
+  const tokens = /\/\/.*|"(?:[^"\\]|\\.)*"|'[^']*'|\b(?:const|let|var|func|function|return|if|else|for|range|type|struct|class|import|from|export|async|await|new|def|true|false|null|nil|\d+)\b/g;
+  let offset = 0;
+  for (const match of code.matchAll(tokens)) {
+    const token = match[0];
+    node.append(code.slice(offset, match.index), el("span", {
+      class: token.startsWith("//") ? "muted" : /^['"]/.test(token) ? "literal" : "keyword",
+    }, token));
+    offset = match.index + token.length;
+  }
+  node.append(code.slice(offset));
+}
+
+function renderPatch(data) {
+  const output = document.createDocumentFragment();
+  let added = 0, removed = 0;
+  for (const patch of (data.patch || "").trimEnd().split(/^(?=diff --git )/m)) {
+    if (!patch) continue;
+    const lines = patch.split("\n");
+    const title = lines[0].replace(/^diff --git .*? b\//, "");
+    const file = el("details", {open:""}, el("summary", {}, title));
+    output.append(file);
+    let before, after;
+    for (const line of lines.slice(title === lines[0] ? 0 : 1)) {
+      const hunk = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
+      if (hunk) {
+        before = Number(hunk[1]);
+        after = Number(hunk[2]);
+      }
+      if (hunk || before === undefined || !/^[ +\-]/.test(line)) {
+        if (!/^(index |--- |\+\+\+ )/.test(line)) file.append(el("div", {class:"meta"}, line));
+        continue;
+      }
+      const add = line[0] === "+", del = line[0] === "-";
+      if (add) added++;
+      if (del) removed++;
+      const number = del ? before : after;
+      if (!add) before++;
+      if (!del) after++;
+      const code = el("code");
+      highlight(code, line);
+      file.append(el("div", {class:"line " + (add ? "add" : del ? "del" : "")},
+        el("i", {}, number), code));
+    }
+  }
+  $("counts").replaceChildren(el("span", {class:"plus"}, "+" + added), el("span", {class:"minus"}, " −" + removed));
+  if (data.untracked) output.append(el("pre", {}, "Untracked files\n" + data.untracked));
+  if (data.truncated) output.append(el("p", {}, "Diff truncated because it is too large."));
+  if (!output.childNodes.length) output.append(el("p", {}, "No changes against base."));
+  $("diffText").replaceChildren(output);
 }
 
 async function refreshDiff() {
-  const task = state.task;
-  if (!task) return;
+  if (!state.task) return;
+  const request = ++diffRequest;
+  $("diffText").textContent = "Loading diff…";
+  $("counts").textContent = $("diffMeta").textContent = "";
   try {
     const data = await api(taskPath() + "/diff");
-    const parts = [];
-    if (data.patch && data.patch.trim()) parts.push(data.patch.trimEnd());
-    if (data.untracked && data.untracked.trim()) {
-      parts.push("Untracked files:\n" + data.untracked.trim());
-    }
-    if (!parts.length) parts.push("No changes against " + (data.base || task.base_branch) + ".");
-    if (data.truncated) parts.push("\n[diff truncated because it is too large]");
-    $("diffText").textContent = parts.join("\n");
-    $("diffMeta").textContent = "Worktree vs " + (data.base || task.base_branch);
+    if (request !== diffRequest) return;
+    renderPatch(data);
+    $("diffMeta").textContent = "Worktree vs " + (data.base || state.task.base_branch);
   } catch (err) {
-    $("diffText").textContent = err.message;
-    $("diffMeta").textContent = "";
+    if (request === diffRequest) $("diffText").textContent = err.message;
   }
 }
 
@@ -1182,10 +1281,11 @@ async function boot() {
     showLogin();
     return;
   }
+  $("app").classList.remove("locked");
+  $("logoutBtn").classList.toggle("hidden", !state.authRequired);
   await loadProjects();
   if (!state.projects.length) {
     show("projectsView");
-    showProjectsLevel();
   } else {
     await selectProject(state.projects[0].id);
   }
@@ -1213,9 +1313,16 @@ $("logoutBtn").addEventListener("click", async () => {
 
 $("menuBtn").addEventListener("click", toggleDrawer);
 $("scrim").addEventListener("click", closeDrawer);
-$("backToProjects").addEventListener("click", () => {
-  showProjectsLevel();
-  renderProjects();
+$("search").addEventListener("input", renderTasks);
+$("projectList").addEventListener("change", event => {
+  const id = Number(event.target.value);
+  if (id && id !== state.project?.id) selectProject(id);
+  else {
+    selection++;
+    renderTasks();
+    loadTasks(true);
+    scheduleTaskPolling();
+  }
 });
 
 $("addProjectBtn").addEventListener("click", openPicker);
@@ -1248,10 +1355,17 @@ document.addEventListener("click", (event) => {
   if (!$("actionsWrap").contains(event.target)) closeActionsMenu();
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closeActionsMenu();
+  if (event.key === "Escape") {
+    closeActionsMenu();
+    if (!$("diffPanel").hidden && $("diffPanel").contains(event.target)) {
+      closeDiff();
+      $("showDiff").focus();
+    }
+  }
 });
 
 $("newSessionBtn").addEventListener("click", () => {
+  $("newSessionForm").querySelector("button.primary").textContent = "Create in " + baseName(state.project.root);
   $("newSessionForm").classList.toggle("hidden");
   if (!$("newSessionForm").classList.contains("hidden")) $("sessionTitle").focus();
 });
@@ -1275,6 +1389,7 @@ $("newSessionForm").addEventListener("submit", async (event) => {
     $("sessionBase").value = "";
     if (result && result.warning) toast(result.warning, "bad");
     await loadTasks();
+    $("search").value = "";
     openDetail(result);
   } catch (err) {
     toast(err.message, "bad");
@@ -1310,8 +1425,37 @@ $("renameInput").addEventListener("keydown", (event) => {
   }
 });
 
-$("diffClose").addEventListener("click", () => $("diffDialog").close());
-$("diffDone").addEventListener("click", () => $("diffDialog").close());
+const expandPath = "M4 10V4h6m4 16h6v-6M4 4l6 6m10 10-6-6";
+const panelPath = "M3 4h18v16H3zM9 4v16";
+const icons = {
+  menuBtn: panelPath, backBtn: panelPath, fullscreenBtn: expandPath, expand: expandPath,
+  newSessionBtn: "M12 5H4v15h15v-8M11 13l1-4 7-7 3 3-7 7z",
+  addProjectBtn: "M2 5h7l2 3h11v12H2zM9 14h6m-3-3v6",
+  diffClose: "M6 6l12 12M18 6L6 18",
+  diffRefresh: "M20 10a8 8 0 1 0 0 5M20 4v6h-6",
+  wrap: "M3 5h18M3 11h14a4 4 0 0 1 0 8h-5m3-3-3 3 3 3M3 17h4",
+};
+for (const [id, path] of Object.entries(icons)) {
+  const button = $(id);
+  button.title = button.getAttribute("aria-label");
+  button.replaceChildren(svgIcon(path));
+}
+
+function svgIcon(path) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  const shape = document.createElementNS(svg.namespaceURI, "path");
+  shape.setAttribute("d", path);
+  svg.append(shape);
+  return svg;
+}
+$("showDiff").onclick = () => $("diffPanel").hidden ? openDiffDialog() : closeDiff();
+$("diffClose").onclick = closeDiff;
+for (const id of ["wrap", "expand"]) {
+  $(id).onclick = () => $(id).setAttribute("aria-pressed", String($(id).getAttribute("aria-pressed") !== "true"));
+}
+initSplitter("diffPanel", -1);
 $("diffRefresh").addEventListener("click", refreshDiff);
 
 $("timelineClose").addEventListener("click", () => $("timelineDialog").close());

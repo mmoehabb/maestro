@@ -74,11 +74,15 @@ maestro service stop                   # agents save their history first
 - Sessions are live xterm.js terminals: keystrokes, model pickers and other
   interactive agent UIs work in the browser. The terminal assets are embedded
   in the binary (vendored under `internal/web/static/vendor`).
-- The status row carries a `⋯ Actions` menu with everything that is not
-  push/PR related: switch agent (handoff, fresh start or force), restart the
-  session from scratch, diff against the base branch, the session timeline,
-  notes, rename, save a checkpoint, stop the agent and clean up. It is the
-  single entry point on phones, where every row is a full-width touch target.
+- Search sessions across all projects or select a project to filter the
+  sidebar. The new session button uses the current project, shown on the
+  Create button. Expand Completed to find merged, closed and archived sessions.
+- Select **Diff** to compare the worktree with its base branch. Drag the
+  divider on wide screens, collapse individual files, toggle line wrapping
+  or expand the panel. Use Refresh to load the latest changes.
+- The **⋯ Actions** menu includes agent switching, restart, timeline, notes,
+  rename, checkpoints, stop and cleanup. On phones it also includes push
+  and pull request actions.
 - Binding anything other than the loopback interface (for example
   `--host 0.0.0.0`) requires a password. A random password is generated at
   startup and printed exactly once in the CLI output; store it immediately,

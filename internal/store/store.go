@@ -138,6 +138,7 @@ func execBusyRetry(ctx context.Context, conn *sql.Conn, query string) error {
 }
 
 type Project struct {
+	NoWorktree    bool   `json:"no_worktree"`
 	ID            int64  `json:"id"`
 	Root          string `json:"root"`
 	Remote        string `json:"remote"`
@@ -145,9 +146,13 @@ type Project struct {
 }
 
 func (s *Store) EnsureProject(ctx context.Context, p Project) (Project, error) {
-	err := s.db.QueryRowContext(ctx, `INSERT INTO projects(root, remote, default_branch, created_at)
-		VALUES(?, ?, ?, ?) ON CONFLICT(root) DO UPDATE SET remote=excluded.remote,
-		default_branch=excluded.default_branch, hidden=0 RETURNING id`, p.Root, p.Remote, p.DefaultBranch, time.Now().UnixMilli()).Scan(&p.ID)
+	err := s.db.QueryRowContext(ctx, `INSERT INTO projects(root, remote, default_branch, created_at, no_worktree)
+        VALUES(?, ?, ?, ?, ?) ON CONFLICT(root) DO UPDATE SET remote=excluded.remote,
+        default_branch=excluded.default_branch, hidden=0 WHERE projects.no_worktree=excluded.no_worktree
+        RETURNING id`, p.Root, p.Remote, p.DefaultBranch, time.Now().UnixMilli(), p.NoWorktree).Scan(&p.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Project{}, fmt.Errorf("directory is already registered in another worktree mode: %s", p.Root)
+	}
 	return p, err
 }
 

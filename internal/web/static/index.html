@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0c0d">
+<link rel="manifest" href="/assets/manifest.webmanifest">
 <title>Maestro</title>
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 <link rel="stylesheet" href="/assets/vendor/xterm.min.css">
@@ -135,6 +137,7 @@
       <span id="pickerPath" class="picker-path"></span>
     </div>
     <ul id="pickerList" class="list"></ul>
+    <label class="check-row"><input id="pickerNoWorktree" type="checkbox"> Use existing directory (no worktree)</label>
     <div class="modal-actions">
       <input id="pickerManual" type="text" placeholder="Or type a path manually" autocomplete="off">
       <button id="pickerAddManual" class="small-btn" type="button">Add</button>

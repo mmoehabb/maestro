@@ -65,6 +65,9 @@ func Open(ctx context.Context, dir string, paths config.Paths) (*core.TaskServic
 	return s, nil
 }
 
+// DirectoryDatabase stores sessions created without worktrees.
+const DirectoryDatabase = "maestro-directory.db"
+
 // OpenLocal bypasses discovery so conflicting checkpoints can be reconciled.
 func OpenLocal(ctx context.Context, dir string, paths config.Paths) (*core.TaskService, error) {
 	repo, err := Workspace(ctx, dir)
@@ -80,7 +83,7 @@ func OpenLocal(ctx context.Context, dir string, paths config.Paths) (*core.TaskS
 	}
 	dbName := "maestro.db"
 	if NoWorktree(ctx) {
-		dbName = "maestro-directory.db"
+		dbName = DirectoryDatabase
 	}
 	db, err := store.Open(ctx, filepath.Join(paths.DataDir, dbName))
 	if err != nil {

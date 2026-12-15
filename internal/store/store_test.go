@@ -138,6 +138,9 @@ func TestPortableRefMigrationFromVersionSix(t *testing.T) {
 	if _, err = s.db.ExecContext(ctx, "ALTER TABLE projects DROP COLUMN hidden"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = s.db.ExecContext(ctx, "ALTER TABLE projects DROP COLUMN no_worktree"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = s.db.ExecContext(ctx, "PRAGMA user_version=6"); err != nil {
 		t.Fatal(err)
 	}

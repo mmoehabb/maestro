@@ -134,3 +134,33 @@ func extractID(t *testing.T, body string) int64 {
 	}
 	return value
 }
+
+func TestWebNoWorktreeProject(t *testing.T) {
+	t.Setenv("MAESTRO_TEST_HELPER", "1")
+	configureFakeAgentRace(t)
+	ts := newTestServer(t, AuthOptions{})
+	c := client(t)
+	dir := t.TempDir()
+	projects := ts.URL + "/api/projects"
+	status, body := request(t, c, http.MethodPost, projects, encodeBody(t, map[string]any{
+		"path": dir, "no_worktree": true,
+	}))
+	if status != http.StatusCreated || !strings.Contains(body, `"no_worktree":true`) {
+		t.Fatalf("register directory: %d %s", status, body)
+	}
+	project := projects + "/" + strconv.FormatInt(extractID(t, body), 10)
+	status, body = request(t, c, http.MethodGet, project+"/tasks", "")
+	if status != http.StatusOK || strings.TrimSpace(body) != "[]" {
+		t.Fatalf("list empty directory sessions: %d %s", status, body)
+	}
+	status, body = request(t, c, http.MethodPost, project+"/tasks", `{"title":"Directory session","agent":"fake"}`)
+	if status != http.StatusCreated || !strings.Contains(body, `"branch":""`) {
+		t.Fatalf("create directory session: %d %s", status, body)
+	}
+	for _, path := range []string{project, project + "/tasks"} {
+		status, body = request(t, c, http.MethodGet, path, "")
+		if status != http.StatusOK || !strings.Contains(body, "Directory session") {
+			t.Fatalf("list directory session at %s: %d %s", path, status, body)
+		}
+	}
+}

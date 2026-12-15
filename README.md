@@ -77,6 +77,10 @@ maestro service stop                   # agents save their history first
 - Sessions are live xterm.js terminals: keystrokes, model pickers and other
   interactive agent UIs work in the browser. The terminal assets are embedded
   in the binary (vendored under `internal/web/static/vendor`).
+- On phones, interactive terminals use Maestro's on-screen keyboard. Tap
+  **Symbols** for punctuation or tap **Ctrl** or **Alt** to modify the next
+  key. Select **Use device keyboard** for multilingual input alongside the
+  terminal shortcuts. **Use Maestro keyboard** restores the custom layout.
 - Search sessions across all projects or select a project to filter the
   sidebar. The new session button uses the current project, shown on the
   Create button. Expand Completed to find merged, closed and archived sessions.

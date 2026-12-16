@@ -105,7 +105,7 @@ func (m *Model) dispatch(key string) tea.Cmd {
 	case "c":
 		m.dialog = newDialog(m.cfg, m.service.Repo.DefaultBranch)
 		m.dialog.noWorktree = m.service.NoWorktree
-		return inputCommand(&m.dialog.fields[0], m.dialog.fields[0].Focus())
+		return m.dialog.focus(0)
 	case "a":
 		return m.openSwitch()
 	case "h":

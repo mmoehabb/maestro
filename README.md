@@ -82,8 +82,11 @@ maestro service stop                   # agents save their history first
   key. Select **Use device keyboard** for multilingual input alongside the
   terminal shortcuts. **Use Maestro keyboard** restores the custom layout.
 - Search sessions across all projects or select a project to filter the
-  sidebar. The new session button uses the current project, shown on the
-  Create button. Expand Completed to find merged, closed and archived sessions.
+  sidebar. Select **New session** and choose a project in the dialog. If the
+  sidebar is filtered, that project is preselected. Choose a local or
+  remote-tracking branch for the worktree, or select **Custom ref…** to
+  enter a tag, commit, or other Git ref. Expand Completed to find merged,
+  closed and archived sessions.
 - Select **Diff** to compare the worktree with its base branch. Drag the
   divider on wide screens, collapse individual files, toggle line wrapping
   or expand the panel. Use Refresh to load the latest changes.
@@ -115,7 +118,7 @@ The prefix is `ctrl+m` after the terminal confirms keyboard disambiguation, othe
 | `prefix n` | Edit task notes (Ctrl+S saves, Esc cancels) |
 | `prefix ,` | Rename the task title (Ctrl+S saves, Esc cancels) |
 | `prefix C` | Stop the agent and save a portable task checkpoint |
-| `prefix c` | New task: title, base branch, agent and prompt |
+| `prefix c` | New task: title, base branch, agent and prompt. Press `F2` in the base branch field to browse branches. |
 | `prefix d` | Hide the current tab and stop its agent |
 | `prefix g` | Sign in to the repository’s GitHub/GitLab host |
 | `prefix p`, `prefix P`, `prefix m` | Push, create/open PR, merge PR |

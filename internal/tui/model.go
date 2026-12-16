@@ -313,6 +313,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				break
 			}
 		}
+	case taskBranchesMsg:
+		if m.dialog == msg.dialog && m.dialog.branchPicker == msg.picker {
+			msg.picker.loaded = true
+			msg.picker.err = msg.err
+			msg.picker.branches = msg.branches
+		}
+		return m, nil
 	case createdMsg:
 		if msg.err != nil {
 			if m.dialog != nil {

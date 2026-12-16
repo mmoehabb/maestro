@@ -8,6 +8,7 @@ import (
 
 	"github.com/mmoehabb/maestro/internal/app"
 	"github.com/mmoehabb/maestro/internal/core"
+	"github.com/mmoehabb/maestro/internal/git"
 	"github.com/mmoehabb/maestro/internal/store"
 )
 
@@ -138,6 +139,37 @@ func (s *Server) projectDetail(w http.ResponseWriter, r *http.Request) {
 		Project: row, Open: handle.Live(), Notice: handle.Notice(),
 		Agents: agents, DefaultAgent: fallback, Tasks: tasks,
 	})
+}
+
+func (s *Server) sessionOptions(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		httpError(w, http.StatusBadRequest, "invalid project id")
+		return
+	}
+	handle, err := s.openProject(r, id)
+	if err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	options := struct {
+		Agents       []string     `json:"agents"`
+		DefaultAgent string       `json:"default_agent"`
+		NoWorktree   bool         `json:"no_worktree"`
+		DefaultBase  string       `json:"default_branch"`
+		Branches     git.Branches `json:"branches"`
+		BranchError  string       `json:"branch_error,omitempty"`
+	}{}
+	options.Agents, options.DefaultAgent = handle.Agents()
+	options.NoWorktree = handle.service.NoWorktree
+	if !options.NoWorktree {
+		options.DefaultBase = handle.service.Repo.DefaultBranch
+		options.Branches, err = handle.service.Repo.Branches(r.Context())
+		if err != nil {
+			options.BranchError = err.Error()
+		}
+	}
+	writeJSON(w, http.StatusOK, options)
 }
 
 func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {

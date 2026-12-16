@@ -9,7 +9,6 @@ const state = {
   task: null,
   timers: { tasks: 0 },
   agents: [],
-  defaultAgent: "",
 };
 
 const termState = {
@@ -82,6 +81,7 @@ function show(id) {
 }
 
 function showLogin() {
+  $("newSessionDialog").close();
   state.authed = false;
   selection++;
   taskRequest++;
@@ -132,7 +132,7 @@ function renderProjects() {
     select.append(el("option", {value: project.id, title: project.root}, project.root));
   }
   select.value = filter;
-  $("newSessionBtn").disabled = !state.project;
+  $("newSessionBtn").disabled = !state.projects.length;
   $("sessionsLevel").classList.toggle("hidden", !state.projects.length);
 }
 
@@ -156,33 +156,21 @@ async function selectProject(id, taskID) {
   }
   clearInterval(state.timers.tasks);
   if ($("projectList").value) $("projectList").value = id;
-  $("newSessionForm").classList.add("hidden");
   state.tasks = state.project.tasks || [];
   state.task = null;
-  $("sessionBase").hidden = state.project.no_worktree;
   $("crumb").textContent = baseName(state.project.root);
   $("sidebarProject").textContent = baseName(state.project.root);
   $("sidebarProject").title = state.project.root;
   state.agents = state.project.agents || [];
-  state.defaultAgent = state.project.default_agent || "";
   const keepDrawer = $("sidebar").classList.contains("open") && !taskID;
   show("projectView");
   if (keepDrawer) toggleDrawer();
   openDetail(null);
   renderProjects();
-  renderNewSessionForm();
   await loadTasks(true);
   if (request !== selection) return;
   if (taskID) openDetail(state.tasks.find(t => t.id === taskID) || null);
   scheduleTaskPolling();
-}
-
-function renderNewSessionForm() {
-  const select = $("sessionAgent");
-  select.textContent = "";
-  const names = state.agents.length ? state.agents : ["default"];
-  for (const name of names) select.append(el("option", { value: name }, name));
-  if (state.defaultAgent && names.includes(state.defaultAgent)) select.value = state.defaultAgent;
 }
 
 function closeDrawer() {
@@ -1564,43 +1552,138 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+let sessionOptionsRequest = 0;
+let sessionOptions = null;
+let creatingSession = false;
+
+function syncCustomBase() {
+  const custom = !sessionOptions?.no_worktree && $("sessionBase").value === "custom";
+  $("sessionCustomField").classList.toggle("hidden", !custom);
+  $("sessionCustomBase").disabled = !custom;
+  $("sessionCustomBase").required = custom;
+}
+
+async function loadSessionOptions() {
+  const request = ++sessionOptionsRequest;
+  const id = $("sessionProject").value;
+  sessionOptions = null;
+  $("sessionFields").disabled = $("sessionCreate").disabled = true;
+  $("sessionRetry").classList.add("hidden");
+  $("sessionStatus").textContent = id ? "Loading project options…" : "";
+  $("sessionError").textContent = "";
+  $("sessionCustomBase").value = "";
+  $("sessionCustomField").classList.add("hidden");
+  $("sessionBase").replaceChildren();
+  $("sessionAgent").replaceChildren();
+  if (!id) return;
+  try {
+    const options = await api("/api/projects/" + id + "/branches");
+    if (request !== sessionOptionsRequest || !$("newSessionDialog").open) return;
+    sessionOptions = options;
+    const agent = $("sessionAgent");
+    agent.replaceChildren(...options.agents.map(name => el("option", {value: name}, name)));
+    if (options.agents.includes(options.default_agent)) agent.value = options.default_agent;
+
+    $("sessionBaseField").classList.toggle("hidden", Boolean(options.no_worktree));
+    const base = $("sessionBase");
+    base.replaceChildren(el("option", {value: ""},
+      options.default_branch ? "Default (" + options.default_branch + ")" : "Default"));
+    if (!options.no_worktree) {
+      for (const [names, label, prefix] of [
+        [options.branches.local, "Local branches", "refs/heads/"],
+        [options.branches.remote, "Remote branches", "refs/remotes/"],
+      ]) {
+        if (!names.length) continue;
+        base.append(el("optgroup", {label}, ...names.map(name => el("option", {value: prefix + name}, name))));
+      }
+      base.append(el("option", {value: "custom"}, "Custom ref…"));
+    }
+    syncCustomBase();
+    $("sessionFields").disabled = $("sessionCreate").disabled = false;
+    if (options.branch_error) {
+      $("sessionError").textContent = "Could not list branches. Retry or enter a custom ref.";
+      $("sessionRetry").classList.remove("hidden");
+    }
+  } catch (err) {
+    if (request !== sessionOptionsRequest || !$("newSessionDialog").open) return;
+    $("sessionError").textContent = err.message;
+    $("sessionRetry").classList.remove("hidden");
+  } finally {
+    if (request === sessionOptionsRequest) $("sessionStatus").textContent = "";
+  }
+}
+
 $("newSessionBtn").addEventListener("click", () => {
-  $("newSessionForm").querySelector("button.primary").textContent = "Create in " + baseName(state.project.root);
-  $("newSessionForm").classList.toggle("hidden");
-  if (!$("newSessionForm").classList.contains("hidden")) $("sessionTitle").focus();
+  if (creatingSession) return;
+  $("newSessionForm").reset();
+  const project = $("sessionProject");
+  project.replaceChildren(el("option", {value: ""}, "Select a project"),
+    ...state.projects.map(p => el("option", {value: p.id}, p.root)));
+  project.value = $("projectList").value || "";
+  $("newSessionDialog").showModal();
+  loadSessionOptions();
+});
+$("sessionProject").addEventListener("change", loadSessionOptions);
+$("sessionRetry").addEventListener("click", loadSessionOptions);
+$("sessionBase").addEventListener("change", () => {
+  syncCustomBase();
+  if (!$("sessionCustomBase").disabled) $("sessionCustomBase").focus();
 });
 
-$("cancelSessionBtn").addEventListener("click", () => $("newSessionForm").classList.add("hidden"));
+for (const id of ["cancelSessionBtn", "sessionClose"]) {
+  $(id).addEventListener("click", () => $("newSessionDialog").close());
+}
+$("newSessionDialog").addEventListener("cancel", event => {
+  if (creatingSession) event.preventDefault();
+});
 
 $("newSessionForm").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const button = event.target.querySelector("button.primary");
-  button.disabled = true;
+  if (creatingSession || !sessionOptions) return;
+  const customRef = $("sessionCustomBase");
+  const selectedBase = $("sessionBase").value;
+  const useCustomRef = !sessionOptions.no_worktree && selectedBase === "custom";
+  const base = useCustomRef ? customRef.value.trim() : selectedBase;
+  if (useCustomRef && !base) {
+    $("sessionError").textContent = "Enter a custom Git ref.";
+    customRef.focus();
+    return;
+  }
+  const id = Number($("sessionProject").value);
+  const controls = ["sessionProject", "sessionFields", "sessionCreate", "sessionRetry", "cancelSessionBtn", "sessionClose"];
+  creatingSession = true;
+  for (const control of controls) $(control).disabled = true;
+  $("sessionError").textContent = "";
+  $("sessionStatus").textContent = "Creating session…";
   try {
-    const result = await post("/api/projects/" + state.project.id + "/tasks", {
+    const result = await post("/api/projects/" + id + "/tasks", {
       title: $("sessionTitle").value,
       agent: $("sessionAgent").value,
-      base: state.project.no_worktree ? "" : $("sessionBase").value,
+      base: sessionOptions.no_worktree ? "" : base,
       prompt: $("sessionPrompt").value,
     });
-    $("newSessionForm").classList.add("hidden");
-    $("sessionTitle").value = "";
-    $("sessionPrompt").value = "";
-    $("sessionBase").value = "";
-    if (result && result.warning) toast(result.warning, "bad");
-    await loadTasks();
+    if (!$("newSessionDialog").open) return;
+    $("newSessionDialog").close();
+    if (result.warning) toast(result.warning, "bad");
     $("search").value = "";
-    openDetail(result);
+    if (state.project?.id === id) {
+      await loadTasks();
+      if (state.project?.id === id) openDetail(result);
+    } else {
+      await selectProject(id, result.id);
+    }
   } catch (err) {
-    toast(err.message, "bad");
+    if ($("newSessionDialog").open) $("sessionError").textContent = err.message;
   } finally {
-    button.disabled = false;
+    creatingSession = false;
+    for (const control of controls) $(control).disabled = false;
+    $("sessionStatus").textContent = "";
   }
 });
 
 $("exitFullscreen").addEventListener("click", exitFullscreen);
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && isFullscreen()) exitFullscreen();
+  if (event.key === "Escape" && !$("newSessionDialog").open && isFullscreen()) exitFullscreen();
 });
 
 // ---------- action dialogs ----------

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -59,16 +60,38 @@ func TestWebProjectLifecycle(t *testing.T) {
 	}
 	id := extractID(t, body)
 	idText := strconv.FormatInt(id, 10)
+	testutil.Git(t, repo, "switch", "-c", "feature/base")
+	testutil.Git(t, repo, "commit", "--allow-empty", "-m", "Feature base")
+	wantBase := strings.TrimSpace(testutil.Git(t, repo, "rev-parse", "HEAD"))
+	testutil.Git(t, repo, "update-ref", "refs/remotes/origin/feature/base", wantBase)
+	testutil.Git(t, repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	testutil.Git(t, repo, "switch", "main")
 
 	status, body = request(t, c, http.MethodGet, base+"/api/projects/"+idText, "")
 	if status != http.StatusOK || !strings.Contains(body, `"fake"`) || !strings.Contains(body, `"default_agent":"fake"`) {
 		t.Fatalf("project detail: %d %s", status, body)
 	}
 
+	status, body = request(t, c, http.MethodGet, base+"/api/projects/"+idText+"/branches", "")
+	if status != http.StatusOK || !strings.Contains(body, `"local":["feature/base","main"]`) ||
+		!strings.Contains(body, `"remote":["origin/feature/base"]`) ||
+		!strings.Contains(body, `"default_agent":"fake"`) {
+		t.Fatalf("session options: %d %s", status, body)
+	}
+
 	status, body = request(t, c, http.MethodPost, base+"/api/projects/"+idText+"/tasks",
-		`{"title":"Web check","agent":"fake","prompt":"hello"}`)
+		`{"title":"Web check","agent":"fake","base":"refs/heads/feature/base","prompt":"hello"}`)
 	if status != http.StatusCreated || strings.Contains(body, "warning") {
 		t.Fatalf("create task: %d %s", status, body)
+	}
+	var task struct {
+		Worktree string `json:"worktree"`
+	}
+	if err := json.Unmarshal([]byte(body), &task); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(testutil.Git(t, task.Worktree, "rev-parse", "HEAD")); got != wantBase {
+		t.Fatalf("worktree HEAD = %s, want %s", got, wantBase)
 	}
 	taskID := extractID(t, body)
 	prefix := base + "/api/projects/" + idText + "/tasks/" + strconv.FormatInt(taskID, 10)
@@ -149,6 +172,11 @@ func TestWebNoWorktreeProject(t *testing.T) {
 		t.Fatalf("register directory: %d %s", status, body)
 	}
 	project := projects + "/" + strconv.FormatInt(extractID(t, body), 10)
+	status, body = request(t, c, http.MethodGet, project+"/branches", "")
+	if status != http.StatusOK || !strings.Contains(body, `"no_worktree":true`) ||
+		!strings.Contains(body, `"default_agent":"fake"`) || strings.Contains(body, "branch_error") {
+		t.Fatalf("directory session options: %d %s", status, body)
+	}
 	status, body = request(t, c, http.MethodGet, project+"/tasks", "")
 	if status != http.StatusOK || strings.TrimSpace(body) != "[]" {
 		t.Fatalf("list empty directory sessions: %d %s", status, body)

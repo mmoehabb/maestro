@@ -146,14 +146,6 @@ body {
 #actionsMenu button.danger .menu-hint { color: var(--muted); }
 #actionsBtn { position: relative; }
 
-.card {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 12px;
-  display: flex; flex-direction: column; gap: 10px;
-  margin: 0 12px 10px;
-}
 .row { display: flex; gap: 8px; }
 .row > * { flex: 1; min-width: 0; }
 
@@ -509,3 +501,8 @@ button svg {
 }
 #taskActions svg { width:15px; height:15px; }
 .tools :is(input,select):focus-visible { border-color:var(--accent-2); }
+
+#newSessionDialog { max-height: calc(100dvh - 32px); overflow: auto; }
+#sessionFields { border: 0; margin: 0; padding: 0; min-width: 0; }
+#newSessionDialog .modal-actions { justify-content: flex-end; flex-wrap: wrap; }
+#sessionStatus:empty, #sessionError:empty { display: none; }

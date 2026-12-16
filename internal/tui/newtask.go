@@ -22,6 +22,7 @@ type newTaskDialog struct {
 	err              string
 	busy             bool
 	noWorktree       bool
+	branchPicker     *taskBranchPicker
 }
 
 func newDialog(cfg config.Config, base string) *newTaskDialog {
@@ -84,6 +85,9 @@ func (d *newTaskDialog) focus(field int) tea.Cmd {
 
 func (m *Model) dialogInput(msg tea.Msg) tea.Cmd {
 	d := m.dialog
+	if d.branchPicker != nil {
+		return d.branchPicker.input(msg)
+	}
 	if d.busy || d.field == 2 {
 		return nil
 	}
@@ -97,6 +101,12 @@ func (m *Model) dialogKey(msg tea.KeyPressMsg) tea.Cmd {
 	d := m.dialog
 	if d.busy {
 		return nil
+	}
+	if d.branchPicker != nil {
+		return d.branchKey(msg)
+	}
+	if msg.String() == "f2" && d.field == 1 && !d.noWorktree {
+		return d.openBranches(m.service.Repo)
 	}
 	switch msg.String() {
 	case "esc":
@@ -157,6 +167,9 @@ func (d *newTaskDialog) view(width, height int, p config.Palette) string {
 	if !d.noWorktree {
 		base = "\nBase branch\n" + d.fields[1].View()
 	}
+	if d.field == 1 && !d.noWorktree {
+		base += "\nF2 browse branches"
+	}
 	text := accent.Bold(true).Render("New task") + "\n\nTitle\n" + d.fields[0].View() + base + "\nAgent (←/→)\n" + picker + "\nFirst prompt\n" + d.fields[2].View() + "\n\nTab next · Enter continue/create · Esc cancel"
 	if d.busy {
 		if d.noWorktree {
@@ -167,6 +180,9 @@ func (d *newTaskDialog) view(width, height int, p config.Palette) string {
 	}
 	if d.err != "" {
 		text += "\n" + d.err
+	}
+	if d.branchPicker != nil {
+		text = d.branchPicker.view(width, height, p)
 	}
 	if width < 55 || height < 18 {
 		return text

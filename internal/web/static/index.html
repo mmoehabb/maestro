@@ -28,18 +28,6 @@
         <button id="addProjectBtn" class="icon-btn" aria-label="Add project"></button>
       </div>
       <div id="sessionsLevel" class="hidden">
-        <form id="newSessionForm" class="card hidden">
-          <input id="sessionTitle" type="text" placeholder="Session title" required autocomplete="off">
-          <div class="row">
-            <select id="sessionAgent" aria-label="Agent"></select>
-            <input id="sessionBase" type="text" placeholder="Base branch (optional)" autocomplete="off">
-          </div>
-          <textarea id="sessionPrompt" rows="3" placeholder="Describe the task (optional)"></textarea>
-          <div class="row">
-            <button class="primary" type="submit">Create</button>
-            <button class="ghost" type="button" id="cancelSessionBtn">Cancel</button>
-          </div>
-        </form>
         <div id="taskList"></div>
         <details id="completed"><summary></summary><div></div></details>
         <div class="side-head"><span class="name" id="sidebarProject"></span>
@@ -123,6 +111,30 @@
 
   <button id="exitFullscreen" class="exit-chip hidden" type="button">Exit full screen (Esc)</button>
   <div id="toasts" aria-live="polite"></div>
+
+  <dialog id="newSessionDialog" class="modal" aria-labelledby="newSessionHeading">
+    <div class="modal-head">
+      <h3 id="newSessionHeading">New session</h3>
+      <button id="sessionClose" class="icon-btn" type="button" aria-label="Close">&#10005;</button>
+    </div>
+    <form id="newSessionForm">
+      <label class="field"><span>Project</span><select id="sessionProject" required autofocus></select></label>
+      <fieldset id="sessionFields" disabled>
+        <label class="field"><span>Session title</span><input id="sessionTitle" required autocomplete="off"></label>
+        <label class="field" id="sessionBaseField"><span>Base branch</span><select id="sessionBase"></select></label>
+        <label class="field hidden" id="sessionCustomField"><span>Custom Git ref</span><input id="sessionCustomBase" autocomplete="off" disabled></label>
+        <label class="field"><span>Agent</span><select id="sessionAgent"></select></label>
+        <label class="field"><span>Initial prompt (optional)</span><textarea id="sessionPrompt" rows="3"></textarea></label>
+      </fieldset>
+      <p id="sessionStatus" class="muted" role="status"></p>
+      <p id="sessionError" class="error" role="alert"></p>
+      <div class="modal-actions">
+        <button id="sessionRetry" class="ghost hidden" type="button">Retry loading</button>
+        <button id="cancelSessionBtn" class="ghost" type="button">Cancel</button>
+        <button id="sessionCreate" class="primary" type="submit" disabled>Create session</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="pickerDialog" class="modal">
     <div class="modal-head">

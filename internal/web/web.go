@@ -128,6 +128,7 @@ func (s *Server) routes() {
 	mux.HandleFunc("DELETE /api/projects/{id}", s.protect(s.removeProject))
 	mux.HandleFunc("GET /api/fs/dirs", s.protect(s.listDirs))
 	mux.HandleFunc("GET /api/projects/{id}", s.protect(s.projectDetail))
+	mux.HandleFunc("GET /api/projects/{id}/branches", s.protect(s.sessionOptions))
 	mux.HandleFunc("GET /api/projects/{id}/tasks", s.protect(s.listTasks))
 	mux.HandleFunc("POST /api/projects/{id}/tasks", s.protect(s.createTask))
 	mux.HandleFunc("GET /api/projects/{id}/tasks/{task}/output", s.protect(s.taskOutput))

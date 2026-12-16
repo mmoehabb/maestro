@@ -34,8 +34,14 @@ func (m *Model) inputReply(msg inputMsg) tea.Cmd {
 	if m.palette != nil && msg.input == &m.palette.input {
 		return m.paletteInput(msg.msg)
 	}
-	if d := m.dialog; d != nil && !d.busy && d.field != 2 && msg.input == &d.fields[d.inputIndex()] {
-		return m.dialogInput(msg.msg)
+	if d := m.dialog; d != nil && !d.busy {
+		if d.branchPicker != nil {
+			if msg.input == &d.branchPicker.filter {
+				return d.branchPicker.input(msg.msg)
+			}
+		} else if d.field != 2 && msg.input == &d.fields[d.inputIndex()] {
+			return m.dialogInput(msg.msg)
+		}
 	}
 	return nil
 }

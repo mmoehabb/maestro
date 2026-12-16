@@ -100,6 +100,12 @@ maestro service stop                   # agents save their history first
   remote-tracking branch for the worktree, or select **Custom ref…** to
   enter a tag, commit, or other Git ref. Expand Completed to find merged,
   closed and archived sessions.
+- Select **Board** to see sessions grouped by lifecycle. Search and project
+  filters apply to the board, and cards move automatically as sessions are
+  updated. Select a column heading to collapse or expand it. All columns,
+  including **Archived**, start expanded. Open a card for its terminal and
+  actions, then use the board icon to return. Maestro remembers your **List**
+  or **Board** preference in the browser.
 - Select **Diff** to compare the worktree with its base branch. Drag the
   divider on wide screens, collapse individual files, toggle line wrapping
   or expand the panel. Use Refresh to load the latest changes.

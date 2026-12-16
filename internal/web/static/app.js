@@ -7,9 +7,17 @@ const state = {
   project: null,
   tasks: [],
   task: null,
+  sessionView: readSessionView(),
   timers: { tasks: 0 },
   agents: [],
 };
+
+function readSessionView() {
+  try {
+    if (localStorage.getItem("maestro.sessionView") === "board") return "board";
+  } catch { /* Storage can be unavailable. */ }
+  return "list";
+}
 
 const termState = {
   inst: null,
@@ -77,6 +85,7 @@ function show(id) {
   for (const view of ["loginView", "projectsView", "projectView"]) {
     $(view).classList.toggle("hidden", view !== id);
   }
+  syncSessionView();
   closeDrawer();
 }
 
@@ -226,35 +235,168 @@ function age(timestamp) {
   return Math.floor(minutes / 1440) + "d";
 }
 
+function sessionKey(project, task) {
+  return project.id + ":" + task.id;
+}
+
+function openSession(project, task) {
+  if (project.id === state.project?.id) openDetail(task);
+  else selectProject(project.id, task.id);
+}
+
 function renderTasks() {
   const query = $("search").value.toLowerCase().trim();
+  const filter = $("projectList").value;
+  const matches = [];
+  for (const project of state.projects) {
+    if (filter && String(project.id) !== filter) continue;
+    const tasks = project.id === state.project?.id ? state.tasks : project.tasks;
+    for (const task of tasks || []) {
+      if ([project.root, task.title, task.branch, task.agent].join(" ").toLowerCase().includes(query)) {
+        matches.push({ project, task });
+      }
+    }
+  }
+  if (!$("boardView").hidden) {
+    renderBoard(matches, filter, query);
+    return;
+  }
   const active = $("taskList");
   const done = $("completed").lastElementChild;
   const focused = document.activeElement.dataset?.session;
   active.replaceChildren();
   done.replaceChildren();
-  for (const project of state.projects) {
+  for (const { project, task } of matches) {
     const current = project.id === state.project?.id;
-    if ($("projectList").value && !current) continue;
-    for (const task of (current ? state.tasks : project.tasks) || []) {
-      if (![project.root, task.title, task.branch, task.agent].join(" ").toLowerCase().includes(query)) continue;
-      const selected = current && state.task?.id === task.id;
-      const row = el("button", {
-        class: "session", "aria-current": String(selected), "data-session": task.id,
-        onclick: () => current ? openDetail(task) : selectProject(project.id, task.id),
-      },
-        el("small", {title: project.root}, el("b", {title: task.agent}, task.agent?.[0]?.toUpperCase()),
-          el("span", {}, baseName(project.root)), age(task.updated_at)),
-        el("span", {title: task.title}, task.title),
-        el("small", {}, el("span", {title: task.branch}, task.branch), lifecycleBadge(task)));
-      const completed = ["merged", "closed", "archived"].includes(task.lifecycle);
-      (completed ? done : active).append(row);
-      if (focused === String(task.id)) row.focus({preventScroll:true});
-    }
+    const selected = current && state.task?.id === task.id;
+    const key = sessionKey(project, task);
+    const row = el("button", {
+      class: "session", "aria-current": String(selected), "data-session": key,
+      onclick: () => openSession(project, task),
+    },
+      el("small", {title: project.root}, el("b", {title: task.agent}, task.agent?.[0]?.toUpperCase()),
+        el("span", {}, baseName(project.root)), age(task.updated_at)),
+      el("span", {title: task.title}, task.title),
+      el("small", {}, el("span", {title: task.branch}, task.branch), lifecycleBadge(task)));
+    const completed = ["merged", "closed", "archived"].includes(task.lifecycle);
+    (completed ? done : active).append(row);
+    if (focused === key) row.focus({preventScroll:true});
   }
   $("completed").hidden = !done.childElementCount;
   $("completed").firstElementChild.textContent = "Completed (" + done.childElementCount + ")";
   if (!active.childElementCount) active.append(el("p", {class:"muted"}, query ? "No matching active sessions" : "No active sessions"));
+}
+
+const boardLanes = [
+  { id: "new", title: "New", states: ["new"], empty: "No new sessions" },
+  { id: "progress", title: "In progress", states: ["active", "pushed"], empty: "No sessions in progress" },
+  { id: "pr", title: "Open PRs", states: ["pr_open"], empty: "No open pull requests" },
+  { id: "completed", title: "Completed", states: ["merged", "closed"], empty: "No completed sessions" },
+  { id: "archived", title: "Archived", states: ["archived"], empty: "No archived sessions" },
+];
+const collapsedBoardLanes = new Set();
+
+function syncSessionView() {
+  const available = !!state.project && !$("projectView").classList.contains("hidden");
+  const boardMode = state.sessionView === "board";
+  const boardOpen = available && boardMode && !state.task;
+  $("sessionViewModes").hidden = !available;
+  $("listModeBtn").setAttribute("aria-pressed", String(!boardMode));
+  $("boardModeBtn").setAttribute("aria-pressed", String(boardMode));
+  $("app").classList.toggle("board-open", boardOpen);
+  $("boardView").hidden = !boardOpen;
+  $("emptySession").classList.toggle("hidden", !!state.task || boardOpen);
+}
+
+function setSessionView(view) {
+  const previous = view === "board" && state.task ? sessionKey(state.project, state.task) : null;
+  state.sessionView = view;
+  try { localStorage.setItem("maestro.sessionView", view); } catch { /* Keep the in-memory preference. */ }
+  if (state.task) openDetail(null);
+  else {
+    syncSessionView();
+    renderTasks();
+  }
+  if (previous) focusBoardCard(previous);
+}
+
+function updateOpenTask(projectID, task) {
+  if (task && state.project?.id === projectID && state.task?.id === task.id) {
+    state.task = task;
+  }
+}
+
+function focusBoardCard(key, preventScroll = false) {
+  const card = $("boardLanes").querySelector('[data-board-session="' + key + '"]');
+  const target = card?.closest("[hidden]") ? card.closest(".board-lane").querySelector(".board-lane-toggle") : card;
+  (target || $("boardModeBtn")).focus({ preventScroll });
+}
+
+function renderBoard(matches, filter, query) {
+  const selectedProject = state.projects.find(project => String(project.id) === filter);
+  const scope = $("boardScope");
+  scope.textContent = selectedProject ? baseName(selectedProject.root) : "All projects";
+  scope.title = selectedProject?.root || "";
+  const board = $("boardLanes");
+  const focused = document.activeElement.dataset?.boardSession;
+  const focusedToggle = document.activeElement.classList.contains("board-lane-toggle") ? document.activeElement.id : null;
+  const previousLane = document.activeElement.closest(".board-lane")?.dataset.lane;
+  const groups = new Map(boardLanes.map(lane => [lane.id, []]));
+  for (const { project, task } of matches) {
+    const lane = boardLanes.find(lane => lane.states.includes(task.lifecycle || "new")) || boardLanes[1];
+    groups.get(lane.id).push(renderBoardCard(project, task, !filter, lane.states.length > 1));
+  }
+  board.replaceChildren(...boardLanes.map(lane => {
+    const cards = groups.get(lane.id);
+    const heading = "board-lane-" + lane.id;
+    const content = el("div", { id: heading + "-content", class: "board-lane-content" },
+      cards.length
+        ? el("ul", { class: "board-cards" }, ...cards)
+        : el("p", { class: "board-empty" }, query ? "No matching sessions" : lane.empty));
+    content.hidden = collapsedBoardLanes.has(lane.id);
+    const toggle = el("button", {
+      id: heading, class: "board-lane-toggle", type: "button",
+      "aria-expanded": String(!content.hidden), "aria-controls": content.id,
+      onclick: () => {
+        content.hidden = !content.hidden;
+        if (content.hidden) collapsedBoardLanes.add(lane.id);
+        else collapsedBoardLanes.delete(lane.id);
+        toggle.setAttribute("aria-expanded", String(!content.hidden));
+      },
+    },
+      el("span", { class: "board-lane-title" }, lane.title),
+      el("span", { class: "board-count" }, String(cards.length)),
+      svgIcon("m6 9 6 6 6-6"));
+    return el("section", { class: "board-lane", "data-lane": lane.id, "aria-labelledby": heading },
+      el("h2", { class: "board-lane-header" }, toggle), content);
+  }));
+  if (focused) {
+    focusBoardCard(focused, true);
+    if (document.activeElement.closest(".board-lane")?.dataset.lane !== previousLane) {
+      document.activeElement.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  } else if (focusedToggle) {
+    $(focusedToggle).focus({ preventScroll: true });
+  }
+}
+
+function renderBoardCard(project, task, showProject, showLifecycle) {
+  return el("li", {}, el("button", {
+    class: "board-card", type: "button", "data-board-session": sessionKey(project, task),
+    onclick: () => openSession(project, task),
+  },
+    el("span", { class: "board-card-title" }, task.title),
+    showProject ? el("span", { class: "board-card-context", title: project.root }, baseName(project.root)) : null,
+    task.branch ? el("span", { class: "board-card-context board-branch", title: task.branch }, task.branch) : null,
+    task.pr_number || showLifecycle
+      ? el("span", { class: "board-card-badges" },
+        showLifecycle ? lifecycleBadge(task) : null,
+        task.pr_number ? el("span", { class: "badge" }, "PR #" + task.pr_number) : null)
+      : null,
+    el("span", { class: "board-card-footer" },
+      el("span", { title: task.agent }, task.agent),
+      task.updated_at ? el("time", { datetime: new Date(task.updated_at).toISOString(),
+        title: new Date(task.updated_at).toLocaleString() }, age(task.updated_at)) : null)));
 }
 
 let taskRequest = 0;
@@ -303,7 +445,7 @@ function openDetail(task) {
   state.task = task;
   $("topbar").hidden = !!task;
   $("detailView").classList.toggle("hidden", !task);
-  $("emptySession").classList.toggle("hidden", !!task);
+  syncSessionView();
   renderTasks();
   if (!task) {
     destroyTerminal();
@@ -385,8 +527,9 @@ function workflowButton(label, action, extra, confirmMsg) {
       if (action === "pr") return openPRDialog();
       if (confirmMsg && !window.confirm(confirmMsg)) return;
       try {
-        const updated = await post("/api/projects/" + state.project.id + "/tasks/" + state.task.id + "/workflow", Object.assign({ action }, extra || {}));
-        if (updated && updated.id) state.task = updated;
+        const projectID = state.project.id;
+        const updated = await post(taskPath() + "/workflow", Object.assign({ action }, extra || {}));
+        updateOpenTask(projectID, updated);
         toast(label + " complete", "ok");
         await loadTasks();
         renderStatusRow();
@@ -1119,9 +1262,10 @@ async function confirmSwitch() {
   }
   setDialogBusy("switchConfirm", true, "Switching…");
   try {
+    const projectID = state.project.id;
     const updated = await switchRequest(target, options.fresh, options.force);
     $("switchDialog").close();
-    if (updated && updated.id) state.task = updated;
+    updateOpenTask(projectID, updated);
     toast("Switched to " + target, "ok");
     await loadTasks();
     renderStatusRow();
@@ -1149,8 +1293,9 @@ async function restartFresh() {
   const task = state.task;
   if (!task) return;
   try {
+    const projectID = state.project.id;
     const updated = await post(taskPath() + "/restart", {});
-    if (updated && updated.id) state.task = updated;
+    updateOpenTask(projectID, updated);
     toast("Started a fresh session", "ok");
     await loadTasks();
     renderStatusRow();
@@ -1463,8 +1608,9 @@ async function archiveTask() {
     "Archive '" + task.title + "'? The agent is stopped and its history is saved; the worktree is kept.",
     { okLabel: "Archive", onConfirm: async () => {
       try {
+        const projectID = state.project.id;
         const updated = await post(taskPath() + "/workflow", { action: "archive", stop_agent: true });
-        if (updated && updated.id) state.task = updated;
+        updateOpenTask(projectID, updated);
         toast("Session archived", "ok");
         await loadTasks();
         renderStatusRow();
@@ -1481,8 +1627,9 @@ async function reopenTask() {
   const task = state.task;
   if (!task) return;
   try {
+    const projectID = state.project.id;
     const updated = await post(taskPath() + "/workflow", { action: "reopen" });
-    if (updated && updated.id) state.task = updated;
+    updateOpenTask(projectID, updated);
     toast("Session reopened", "ok");
     await loadTasks();
     renderStatusRow();
@@ -1499,8 +1646,9 @@ function cleanupTask() {
     "Archive '" + task.title + "' and remove its worktree? The session is archived and can be reopened later.",
     { okLabel: "Clean up", force: true, onConfirm: async (force) => {
       try {
+        const projectID = state.project.id;
         const updated = await post(taskPath() + "/workflow", { action: "cleanup", force: force, stop_agent: true });
-        if (updated && updated.id) state.task = updated;
+        updateOpenTask(projectID, updated);
         toast("Session cleaned up", "ok");
         await loadTasks();
         renderStatusRow();
@@ -1561,6 +1709,9 @@ $("logoutBtn").addEventListener("click", async () => {
 });
 
 $("menuBtn").addEventListener("click", toggleDrawer);
+$("listModeBtn").addEventListener("click", () => setSessionView("list"));
+$("boardModeBtn").addEventListener("click", () => setSessionView("board"));
+$("returnBoardBtn").addEventListener("click", () => setSessionView("board"));
 $("scrim").addEventListener("click", closeDrawer);
 $("search").addEventListener("input", renderTasks);
 $("projectList").addEventListener("change", event => {
@@ -1674,7 +1825,7 @@ async function loadSessionOptions() {
   }
 }
 
-$("newSessionBtn").addEventListener("click", () => {
+function openNewSession() {
   if (creatingSession) return;
   $("newSessionForm").reset();
   const project = $("sessionProject");
@@ -1683,7 +1834,9 @@ $("newSessionBtn").addEventListener("click", () => {
   project.value = $("projectList").value || "";
   $("newSessionDialog").showModal();
   loadSessionOptions();
-});
+}
+$("newSessionBtn").addEventListener("click", openNewSession);
+$("boardNewSession").addEventListener("click", openNewSession);
 $("sessionProject").addEventListener("change", loadSessionOptions);
 $("sessionRetry").addEventListener("click", loadSessionOptions);
 $("sessionBase").addEventListener("change", () => {
@@ -1781,6 +1934,7 @@ const icons = {
   hideHostTerminal: "M5 12h14",
   expandHostTerminal: expandPath,
   menuBtn: panelPath, backBtn: panelPath, fullscreenBtn: expandPath, expand: expandPath,
+  returnBoardBtn: "M3 4h18v16H3zM9 4v16m6-16v16",
   newSessionBtn: "M12 5H4v15h15v-8M11 13l1-4 7-7 3 3-7 7z",
   addProjectBtn: "M2 5h7l2 3h11v12H2zM9 14h6m-3-3v6",
   diffClose: "M6 6l12 12M18 6L6 18",

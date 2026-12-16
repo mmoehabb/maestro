@@ -82,6 +82,11 @@ function show(id) {
 
 function showLogin() {
   $("newSessionDialog").close();
+  $("prDialog").close();
+  $("prForm").onsubmit = null;
+  $("prForm").reset();
+  $("prBranches").textContent = "";
+  showError("prError", "");
   state.authed = false;
   disableHostTerminal();
   selection++;
@@ -377,6 +382,7 @@ function workflowButton(label, action, extra, confirmMsg) {
     "aria-label": label,
     title: label,
     onclick: async () => {
+      if (action === "pr") return openPRDialog();
       if (confirmMsg && !window.confirm(confirmMsg)) return;
       try {
         const updated = await post("/api/projects/" + state.project.id + "/tasks/" + state.task.id + "/workflow", Object.assign({ action }, extra || {}));
@@ -429,7 +435,7 @@ function renderActions() {
   $("showDiff").hidden = !gitEnabled;
   const workflow = [];
   if (gitEnabled && canWork) workflow.push(() => workflowButton("Push", "push"));
-  if (gitEnabled && canWork) workflow.push(() => workflowButton("Create PR", "pr"));
+  if (gitEnabled && canWork && !task.pr_number) workflow.push(() => workflowButton("Create PR", "pr"));
   if (gitEnabled && task.pr_state === "open") {
     workflow.push(() => workflowButton("Merge PR", "merge", { expected_head: task.pr_head_sha || "" },
       "Merge PR #" + task.pr_number + " into " + (task.pr_base || task.base_branch) + "?"));
@@ -1002,6 +1008,55 @@ function setDialogBusy(id, busy, label) {
   if (!button) return;
   button.disabled = busy;
   if (label) button.textContent = label;
+}
+
+async function openPRDialog() {
+  const path = taskPath();
+  const dialog = $("prDialog");
+  const draftSelection = selection;
+  try {
+    const draft = await api(path + "/pr-draft");
+    if (draftSelection !== selection || path !== taskPath() || dialog.open) return;
+    if (draft.existing) {
+      state.task = draft.existing;
+      renderStatusRow();
+      renderActions();
+      toast("PR #" + draft.existing.pr_number + " already exists", "ok");
+      return;
+    }
+    $("prBranches").textContent = draft.head + " → " + draft.base;
+    $("prTitle").value = draft.title;
+    $("prBody").value = draft.body;
+    showError("prError", "");
+    $("prForm").onsubmit = async (event) => {
+      event.preventDefault();
+      if ($("prSubmit").disabled) return;
+      showError("prError", "");
+      setDialogBusy("prSubmit", true, "Creating…");
+      $("prCancel").disabled = true;
+      try {
+        const updated = await post(path + "/workflow", {
+          action: "pr", base: draft.base, title: $("prTitle").value.trim(),
+          body: $("prBody").value, body_set: true, expected_head: draft.head_sha,
+        });
+        if (draftSelection !== selection) return;
+        dialog.close();
+        if (taskPath() !== path) return;
+        state.task = updated;
+        toast("PR #" + updated.pr_number + " ready", "ok");
+        await loadTasks();
+        renderStatusRow();
+      } catch (err) {
+        if (draftSelection === selection) showError("prError", err.message);
+      } finally {
+        $("prCancel").disabled = false;
+        setDialogBusy("prSubmit", false, "Push and create PR");
+      }
+    };
+    dialog.showModal();
+  } catch (err) {
+    toast("Could not load PR draft: " + err.message, "bad");
+  }
 }
 
 // ---------- switch agent ----------
@@ -1700,6 +1755,10 @@ $("switchConfirm").addEventListener("click", confirmSwitch);
 $("switchAgent").addEventListener("change", updateSwitchHint);
 $("switchMode").addEventListener("change", updateSwitchHint);
 
+$("prCancel").addEventListener("click", () => $("prDialog").close());
+$("prDialog").addEventListener("cancel", (event) => {
+  if ($("prSubmit").disabled) event.preventDefault();
+});
 $("notesClose").addEventListener("click", () => $("notesDialog").close());
 $("notesCancel").addEventListener("click", () => $("notesDialog").close());
 $("notesSave").addEventListener("click", saveNotes);

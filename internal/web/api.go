@@ -392,6 +392,33 @@ func (s *Server) taskResize(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *Server) taskPRDraft(w http.ResponseWriter, r *http.Request) {
+	handle, task, ok := s.taskByID(w, r)
+	if !ok {
+		return
+	}
+	if handle.service.Repo.Remote != "" {
+		current, err := handle.Workflow(r.Context(), task.Slug, "refresh", core.WorkflowOptions{})
+		if err != nil {
+			httpError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		task = current
+	}
+	if task.PRNumber != 0 {
+		writeJSON(w, http.StatusOK, map[string]store.Task{"existing": task})
+		return
+	}
+	draft, err := handle.service.PRDescription(r.Context(), task, "")
+	if err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{
+		"title": draft.Title, "body": draft.Body, "head": draft.Head, "base": draft.Base, "head_sha": draft.HeadSHA,
+	})
+}
+
 func (s *Server) taskWorkflow(w http.ResponseWriter, r *http.Request) {
 	handle, task, ok := s.taskByID(w, r)
 	if !ok {
@@ -408,6 +435,10 @@ func (s *Server) taskWorkflow(w http.ResponseWriter, r *http.Request) {
 		StopAgent    bool   `json:"stop_agent"`
 	}
 	if !readJSON(w, r, &body) {
+		return
+	}
+	if body.Action == "pr" && body.ExpectedHead == "" {
+		httpError(w, http.StatusBadRequest, "open Create PR to review the latest draft")
 		return
 	}
 	opts := core.WorkflowOptions{

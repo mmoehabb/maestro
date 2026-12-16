@@ -212,6 +212,28 @@
     </div>
   </dialog>
 
+  <dialog id="prDialog" class="modal wide-modal" aria-labelledby="prHeading">
+    <form id="prForm">
+      <div class="modal-head">
+        <h3 id="prHeading">Create pull request</h3>
+      </div>
+      <p id="prBranches"></p>
+      <label class="field">
+        <span>Title</span>
+        <input id="prTitle" required pattern=".*\S.*">
+      </label>
+      <label class="field">
+        <span>Description</span>
+        <textarea id="prBody" rows="12" autofocus></textarea>
+      </label>
+      <p id="prError" class="error hidden" role="alert"></p>
+      <div class="modal-actions">
+        <button id="prCancel" class="ghost" type="button">Cancel</button>
+        <button id="prSubmit" class="primary" type="submit">Push and create PR</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="notesDialog" class="modal">
     <div class="modal-head">
       <h3>Session notes</h3>

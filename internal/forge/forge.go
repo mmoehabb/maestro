@@ -68,7 +68,7 @@ type PR struct {
 	Mergeable                                 *bool
 }
 
-type NewPR struct{ Title, Body, Head, Base string }
+type NewPR struct{ Title, Body, Head, Base, HeadSHA string }
 
 type Provider interface {
 	PRForBranch(context.Context, Repo, string) (*PR, error)

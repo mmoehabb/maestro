@@ -156,6 +156,7 @@ func (s *Server) routes() {
 	mux.HandleFunc("GET /api/projects/{id}/tasks/{task}/history", s.protect(s.taskHistory))
 	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/input", s.protect(s.taskInput))
 	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/resize", s.protect(s.taskResize))
+	mux.HandleFunc("GET /api/projects/{id}/tasks/{task}/pr-draft", s.protect(s.taskPRDraft))
 	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/workflow", s.protect(s.taskWorkflow))
 	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/notes", s.protect(s.taskNotes))
 	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/rename", s.protect(s.taskRename))

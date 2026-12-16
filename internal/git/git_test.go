@@ -139,3 +139,25 @@ func TestWorktreeStatus(t *testing.T) {
 		t.Fatalf("status %+v: %v", s, err)
 	}
 }
+
+func TestPushCommitRejectsAdvancedBranch(t *testing.T) {
+	ctx := context.Background()
+	repo := testutil.Repo(t)
+	remote := t.TempDir()
+	testutil.Git(t, remote, "init", "--bare")
+	testutil.Git(t, repo, "remote", "add", "origin", remote)
+	reviewed, err := Head(ctx, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := PushCommit(ctx, repo, "main", reviewed); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Git(t, repo, "commit", "--allow-empty", "-m", "unreviewed")
+	if err := PushCommit(ctx, repo, "main", reviewed); err == nil || !strings.Contains(err.Error(), "branch changed since review") {
+		t.Fatalf("push with stale draft returned %v", err)
+	}
+	if got := strings.TrimSpace(testutil.Git(t, remote, "rev-parse", "refs/heads/main")); got != reviewed {
+		t.Fatalf("remote head = %s, want %s", got, reviewed)
+	}
+}

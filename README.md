@@ -66,6 +66,7 @@ maestro service status
 maestro service stop                   # agents save their history first
 ```
 
+- Start `maestro serve --enable-browser` or `maestro service start --enable-browser` to open **Browser**. Install Chromium on the server and sign in with the web password. Addresses such as `http://localhost:3000` resolve on the host. Each web tab gets a temporary profile. Hide keeps the page running. End, disconnecting, or signing out clears the session.
 - Start `maestro serve --enable-terminal` or
   `maestro service start --enable-terminal` to enable **Terminal**. This requires web sign-in
   even on loopback. Use the password printed at startup. The terminal opens

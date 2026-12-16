@@ -1837,3 +1837,11 @@ button svg {
     display: block;
   }
 }
+
+#hostBrowser[open] { display: flex; flex-direction: column; width: min(90vw, 1100px); height: 80dvh; }
+#hostBrowser.expanded { width: 100vw; height: 100dvh; max-width: 100vw; max-height: 100dvh; }
+#browserNav { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
+#browserAddress { flex: 1; min-width: 8rem; }
+#browserScreen { display: block; width: 100%; flex: 1; min-height: 0; background: white; touch-action: none; }
+#browserTyping { display: none; }
+@media (pointer: coarse) { #browserTyping { display: block; } }

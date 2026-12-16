@@ -90,6 +90,7 @@ function show(id) {
 }
 
 function showLogin() {
+  hostBrowserUI.disable();
   $("newSessionDialog").close();
   $("prDialog").close();
   $("prForm").onsubmit = null;
@@ -1677,6 +1678,7 @@ async function boot() {
     return;
   }
   $("app").classList.remove("locked");
+  hostBrowserUI.enable(!!session.browser_enabled);
   hostPanel.hidden = !session.terminal_enabled;
   for (const button of hostButtons) button.hidden = !session.terminal_enabled;
   $("logoutBtn").classList.toggle("hidden", !state.authRequired);

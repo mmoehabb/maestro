@@ -127,12 +127,31 @@ func newConfigCmd() *cobra.Command {
 			return toml.NewEncoder(cmd.OutOrStdout()).Encode(cfg)
 		},
 	}
-	cmd.AddCommand(&cobra.Command{
+	var agentsPath bool
+	pathCmd := &cobra.Command{
 		Use: "path", Short: "Print the global configuration path", Args: cobra.NoArgs,
 		Run: func(cmd *cobra.Command, _ []string) {
-			fmt.Fprintln(cmd.OutOrStdout(), config.DefaultPaths().ConfigFile)
+			paths := config.DefaultPaths()
+			if agentsPath {
+				fmt.Fprintln(cmd.OutOrStdout(), paths.AgentsFile())
+				return
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), paths.ConfigFile)
 		},
-	})
+	}
+	pathCmd.Flags().BoolVar(&agentsPath, "agents", false, "Print the global agent catalog path")
+	agentsCmd := &cobra.Command{
+		Use: "agents --defaults", Short: "Print the shipped agent catalog as TOML", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if defaults, _ := cmd.Flags().GetBool("defaults"); !defaults {
+				return fmt.Errorf("use --defaults to print the shipped agent catalog")
+			}
+			_, err := fmt.Fprint(cmd.OutOrStdout(), config.DefaultAgentCatalog())
+			return err
+		},
+	}
+	agentsCmd.Flags().Bool("defaults", false, "Print the shipped agent catalog")
+	cmd.AddCommand(pathCmd, agentsCmd)
 	return cmd
 }
 

@@ -26,7 +26,7 @@ func TestCodexPromptScreens(t *testing.T) {
 	if err = json.Unmarshal(b, &cases); err != nil {
 		t.Fatal(err)
 	}
-	g := Generic{Name: "codex"}
+	g := Generic{Name: "codex", Config: config.Agent{Preset: "codex"}}
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			for _, width := range []int{20, 40, 80, 160} {
@@ -67,7 +67,7 @@ func TestPromptOverridesAndNotifications(t *testing.T) {
 	if (Generic{Name: "custom"}).InputPrompt(screen) || len((Generic{Name: "custom"}).Hints()) == 0 {
 		t.Fatal("custom agent did not retain generic fallback")
 	}
-	g := Generic{Name: "codex"}
+	g := Generic{Name: "codex", Config: config.Agent{Preset: "codex"}}
 	for _, text := range []string{
 		"Approval requested: go test ./...", "Approval requested by fixture-server",
 		"Codex wants to edit main.go", "Plan mode prompt: Select an option",
@@ -85,7 +85,7 @@ func TestPromptOverridesAndNotifications(t *testing.T) {
 }
 
 func TestCodexInlineDialogMessages(t *testing.T) {
-	g := Generic{Name: "codex"}
+	g := Generic{Name: "codex", Config: config.Agent{Preset: "codex"}}
 	for _, heading := range []string{"Question 1/1", "fixture-server needs your approval."} {
 		for _, body := range []string{"```code```", "```" + strings.Repeat("some message ", 5) + "```", "```unclosed description"} {
 			for _, width := range []int{20, 40, 80} {
@@ -109,7 +109,7 @@ func TestCodexInlineDialogMessages(t *testing.T) {
 }
 
 func TestCodexNotificationShortcuts(t *testing.T) {
-	g := Generic{Name: "codex"}
+	g := Generic{Name: "codex", Config: config.Agent{Preset: "codex"}}
 	for _, tc := range []struct{ message, keys string }{
 		{"Approval requested: command", "yapdn"},
 		{"Approval requested by server", "ync"},
@@ -123,7 +123,7 @@ func TestCodexNotificationShortcuts(t *testing.T) {
 			}
 			if g.InputSubmission("Question: What name?", key) || g.InputSubmission("Plan mode prompt: What plan?", key) ||
 				g.InputSubmission("Question: What name?\nApproval requested: quoted example", key) ||
-				(Generic{Name: "codex", Config: config.Agent{InputHints: []string{}}}).InputSubmission(message, key) {
+				(Generic{Name: "codex", Config: config.Agent{Preset: "codex", InputHints: []string{}}}).InputSubmission(message, key) {
 				t.Errorf("editing or override treated as a decision: %q", key)
 			}
 		}
@@ -136,7 +136,7 @@ func TestCodexNotificationShortcuts(t *testing.T) {
 }
 
 func TestCodexPromptExampleBoundaries(t *testing.T) {
-	g := Generic{Name: "codex"}
+	g := Generic{Name: "codex", Config: config.Agent{Preset: "codex"}}
 	for _, example := range []string{
 		"> fixture-server needs your approval.\n> Press enter to confirm or esc to cancel",
 		"```text\nfixture-server needs your approval.\nPress enter to confirm or esc to cancel\n```",
@@ -155,7 +155,7 @@ func TestCodexPromptExampleBoundaries(t *testing.T) {
 }
 
 func TestCodexDialogAfterHistoryAndLiteralCommand(t *testing.T) {
-	g := Generic{Name: "codex"}
+	g := Generic{Name: "codex", Config: config.Agent{Preset: "codex"}}
 	for _, history := range []string{"", "› Run the tests\n\n", "› Question 1/1\n\n"} {
 		for _, command := range []string{"$ go test ./...", "$ cat > README.md <<'EOF'\n```markdown\nEOF"} {
 			for _, width := range []int{20, 40, 80} {
@@ -177,7 +177,7 @@ func TestCodexDialogAfterHistoryAndLiteralCommand(t *testing.T) {
 }
 
 func TestCodexDialogBodyPreservesControls(t *testing.T) {
-	g := Generic{Name: "codex"}
+	g := Generic{Name: "codex", Config: config.Agent{Preset: "codex"}}
 	for _, body := range []string{
 		"# New name", "> New name", "`New name`", "```New name",
 		"```text\n# command output\n```",
@@ -218,7 +218,7 @@ func TestCodexDialogBodyPreservesControls(t *testing.T) {
 }
 
 func TestCodexWrappedAnswerPreservesPrompt(t *testing.T) {
-	g := Generic{Name: "codex"}
+	g := Generic{Name: "codex", Config: config.Agent{Preset: "codex"}}
 	for _, width := range []int{20, 40, 80} {
 		for _, syntax := range []string{"```", ">", "#", "`"} {
 			for _, prefix := range []string{"", "enterprise", "ctrl+snotes", "pressenterprise", strings.Repeat(" ", width), strings.Repeat(" ", 2*width)} {
@@ -278,7 +278,7 @@ func FuzzCodexQuestionAnswer(f *testing.F) {
 		}
 		e := term.NewEmulator(20+int(size)%61, 48, func() {}, nil)
 		defer e.Close()
-		g := Generic{Name: "codex"}
+		g := Generic{Name: "codex", Config: config.Agent{Preset: "codex"}}
 		now := time.Now()
 		a := term.Activity{State: term.Working, IdleAfter: time.Second, Prompts: term.PromptDetector{Screen: g.InputPrompt}}
 		a.Screen("Question 1/1\n› New name\nctrl+s to submit all", now)

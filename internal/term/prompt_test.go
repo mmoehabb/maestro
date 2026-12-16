@@ -10,6 +10,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/mmoehabb/maestro/internal/agent"
+	"github.com/mmoehabb/maestro/internal/config"
 )
 
 const approvalScreen = "Would you like to run the following command?\r\n" +
@@ -17,7 +18,7 @@ const approvalScreen = "Would you like to run the following command?\r\n" +
 	"Press enter to confirm or esc to cancel"
 
 func codexActivity() Activity {
-	g := agent.Generic{Name: "codex"}
+	g := agent.Generic{Name: "codex", Config: config.Agent{Preset: "codex"}}
 	return Activity{
 		State: Starting, IdleAfter: time.Second,
 		Prompts: PromptDetector{Screen: g.InputPrompt, Notification: g.InputNotification, Submission: g.InputSubmission},

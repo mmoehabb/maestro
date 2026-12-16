@@ -11,8 +11,12 @@ import (
 // well as a heading so ordinary assistant text does not request attention.
 var codexQuestionProgress = regexp.MustCompile(`^question\d+/\d+(?:\D|$)`)
 
+func (g Generic) UsesNativePrompts() bool {
+	return g.Config.Preset == "codex" && g.Config.InputHints == nil
+}
+
 func (g Generic) InputPrompt(screen string) bool {
-	if g.Name != "codex" || g.Config.InputHints != nil {
+	if !g.UsesNativePrompts() {
 		return false
 	}
 	return codexScreenPrompt(screen)
@@ -169,7 +173,7 @@ func codexDialogControls(lines []string, selected []bool, start int, kind codexP
 }
 
 func (g Generic) InputNotification(message string) bool {
-	if g.Name != "codex" || g.Config.InputHints != nil {
+	if !g.UsesNativePrompts() {
 		return false
 	}
 	for _, line := range strings.Split(strings.ToLower(message), "\n") {

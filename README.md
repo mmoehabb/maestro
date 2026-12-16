@@ -309,7 +309,7 @@ since the TUI holds the project lock.
 
 ### Session resume
 
-Built-in presets are available in the new-task picker and through `maestro new -a <agent>`:
+Maestro includes these presets by default in the new-task picker and through `maestro new -a <agent>`:
 
 | Agent key | Executable | Session identity |
 |---|---|---|
@@ -358,7 +358,17 @@ Agents that allocate IDs through a separate command can instead use `session_cre
 
 Set `manual_prompt = true` when an agent cannot accept an initial prompt in interactive mode. This rejects launch-time prompts with instructions to enter them in the pane.
 
-Configuration layers are built-in defaults, the global config file, then the main checkout's `.maestro.toml`. The `new` flags override the corresponding task choices. Agent tables merge by key, so overriding `cmd` preserves the default argument templates. See [the default config](internal/config/defaults.toml) for supported settings.
+Use global `agents.toml` to replace the shipped agent list. Find the file with
+`maestro config path --agents` and print a starting catalog with
+`maestro config agents --defaults`. An entry such as
+`[agents.work-codex]` with `preset = "codex"` inherits the shipped command,
+arguments, and native integration under a new name.
+
+Maestro starts with the shipped catalog when `agents.toml` is absent. The
+global `config.toml` and then the main checkout's `.maestro.toml` can add
+agents and override individual fields. The `new` flags override task choices.
+See the [custom agent guide](docs/CUSTOM_AGENTS.md) for examples and
+[the default config](internal/config/defaults.toml) for other settings.
 
 Data lives in the platform's XDG data directory under `maestro`: `maestro.db`, `locks/`, and `worktrees/<repository-key>/<task-slug>/`. The repository key hashes the Git common directory, keeping checkouts with identical names separate. Commands run from a linked worktree resolve to the same project as the main checkout. The daemon holds the project lock for its lifetime and allows one attached TUI. CLI mutations route through the daemon; listing and history remain available while detached. A second attached TUI reports that the project is busy.
 

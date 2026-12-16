@@ -149,7 +149,7 @@ func TestWatcherCancellationAndReplacement(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ch := Watch(ctx, nativeAdapter{Generic: Generic{Name: "agy"}}, "test", home)
+	ch := Watch(ctx, nativeAdapter{Generic: Generic{Name: "agy", Config: config.Agent{Preset: "agy"}}}, "test", home)
 	select {
 	case u := <-ch:
 		if u.Err != nil || len(u.Transcript.Records) != 1 {
@@ -234,12 +234,12 @@ func TestLocalOpenCodeExportCompatibility(t *testing.T) {
 	if err = db.QueryRowContext(ctx, `SELECT id,directory FROM session WHERE parent_id IS NULL ORDER BY time_created DESC LIMIT 1`).Scan(&id, &dir); err != nil {
 		t.Fatal(err)
 	}
-	a := nativeAdapter{Generic: Generic{Name: "opencode", Config: config.Agent{Cmd: "opencode"}}}
+	a := nativeAdapter{Generic: Generic{Name: "opencode", Config: config.Agent{Preset: "opencode", Cmd: "opencode"}}}
 	result, err := a.Read(ctx, id, dir)
 	if err != nil {
 		t.Fatal("export/native compatibility:", err)
 	}
-	found, err := a.DiscoverSession(ctx, dir, time.Time{})
+	found, err := a.DiscoverSession(ctx, dir, DiscoveryWindow{Start: time.Time{}})
 	if err != nil || found == "" {
 		t.Fatal("discovery failed", err)
 	}

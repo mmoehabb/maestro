@@ -108,6 +108,14 @@ func TestNewAndList(t *testing.T) {
 	if err != nil || strings.TrimSpace(out) != filepath.Join(xdg.ConfigHome, "maestro", "config.toml") {
 		t.Fatalf("config path: %q %v", out, err)
 	}
+	out, err = run(t, "config", "path", "--agents")
+	if err != nil || strings.TrimSpace(out) != filepath.Join(xdg.ConfigHome, "maestro", "agents.toml") {
+		t.Fatalf("agent catalog path: %q %v", out, err)
+	}
+	out, err = run(t, "config", "agents", "--defaults")
+	if err != nil || !strings.Contains(out, "[agents.codex]") || !strings.Contains(out, `preset = "codex"`) {
+		t.Fatalf("shipped agent catalog: %q %v", out, err)
+	}
 }
 
 func TestHistoryJSONWhileLockedAndAfterWorktreeDeletion(t *testing.T) {

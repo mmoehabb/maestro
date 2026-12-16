@@ -45,16 +45,16 @@ func TestGeminiDiscoveryMatchesProject(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "session-test.jsonl"), []byte(data+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	g := Generic{Name: "gemini"}
-	id, err := g.DiscoverSession(context.Background(), dir, now.Add(-time.Second))
+	g := Generic{Name: "gemini", Config: config.Agent{Preset: "gemini"}}
+	id, err := g.DiscoverSession(context.Background(), dir, DiscoveryWindow{Start: now.Add(-time.Second)})
 	if err != nil || id != "wanted" {
 		t.Fatalf("got %q, %v", id, err)
 	}
-	id, err = g.DiscoverSession(context.Background(), t.TempDir(), now.Add(-time.Second))
+	id, err = g.DiscoverSession(context.Background(), t.TempDir(), DiscoveryWindow{Start: now.Add(-time.Second)})
 	if err != nil || id != "" {
 		t.Fatalf("wrong workspace: %q, %v", id, err)
 	}
-	id, err = g.DiscoverSession(context.Background(), dir, now.Add(time.Minute))
+	id, err = g.DiscoverSession(context.Background(), dir, DiscoveryWindow{Start: now.Add(time.Minute)})
 	if err != nil || id != "" {
 		t.Fatalf("stale session: %q, %v", id, err)
 	}
@@ -182,15 +182,15 @@ func TestClineDiscoverySQLiteAndFallback(t *testing.T) {
 		}
 	}
 
-	g := Generic{Name: "cline"}
-	id, err := g.DiscoverSession(ctx, worktree, now.Add(-time.Second))
+	g := Generic{Name: "cline", Config: config.Agent{Preset: "cline"}}
+	id, err := g.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now.Add(-time.Second)})
 	if err != nil || id != "wanted-id" {
 		t.Fatalf("got %q, %v", id, err)
 	}
-	if id, err := g.DiscoverSession(ctx, t.TempDir(), now.Add(-time.Second)); err != nil || id != "" {
+	if id, err := g.DiscoverSession(ctx, t.TempDir(), DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "" {
 		t.Fatalf("wrong worktree matched: %q, %v", id, err)
 	}
-	if id, err := g.DiscoverSession(ctx, worktree, now.Add(time.Minute)); err != nil || id != "" {
+	if id, err := g.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now.Add(time.Minute)}); err != nil || id != "" {
 		t.Fatalf("stale session matched: %q, %v", id, err)
 	}
 
@@ -206,7 +206,7 @@ func TestClineDiscoverySQLiteAndFallback(t *testing.T) {
 
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := g.DiscoverSession(cancelCtx, worktree, now); err == nil {
+	if _, err := g.DiscoverSession(cancelCtx, worktree, DiscoveryWindow{Start: now}); err == nil {
 		t.Fatal("discovery ignored cancellation")
 	}
 
@@ -235,13 +235,13 @@ func TestClineDiscoverySQLiteAndFallback(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if id, err := g.DiscoverSession(ctx, worktree, now.Add(-time.Second)); err != nil || id != "wanted-json" {
+	if id, err := g.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "wanted-json" {
 		t.Fatalf("fallback got %q, %v", id, err)
 	}
-	if id, err := g.DiscoverSession(ctx, t.TempDir(), now.Add(-time.Second)); err != nil || id != "" {
+	if id, err := g.DiscoverSession(ctx, t.TempDir(), DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "" {
 		t.Fatalf("fallback wrong worktree: %q, %v", id, err)
 	}
-	if id, err := g.DiscoverSession(ctx, worktree, now.Add(time.Minute)); err != nil || id != "" {
+	if id, err := g.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now.Add(time.Minute)}); err != nil || id != "" {
 		t.Fatalf("fallback stale: %q, %v", id, err)
 	}
 }
@@ -276,19 +276,19 @@ func TestQwenDiscoveryMatchesProject(t *testing.T) {
 	writeJSONL(filepath.Join(archive, "archived.jsonl"), map[string]any{"sessionId": "archived-id", "cwd": worktree, "timestamp": now.Add(time.Minute).Format(time.RFC3339Nano)})
 	writeJSONL(filepath.Join(chats, "other.jsonl"), map[string]any{"sessionId": "other-id", "cwd": other, "timestamp": now.Add(time.Minute).Format(time.RFC3339Nano)})
 
-	g := Generic{Name: "qwen"}
-	if id, err := g.DiscoverSession(context.Background(), worktree, now.Add(-time.Second)); err != nil || id != "wanted-id" {
+	g := Generic{Name: "qwen", Config: config.Agent{Preset: "qwen"}}
+	if id, err := g.DiscoverSession(context.Background(), worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "wanted-id" {
 		t.Fatalf("got %q, %v", id, err)
 	}
-	if id, err := g.DiscoverSession(context.Background(), t.TempDir(), now.Add(-time.Second)); err != nil || id != "" {
+	if id, err := g.DiscoverSession(context.Background(), t.TempDir(), DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "" {
 		t.Fatalf("wrong worktree: %q, %v", id, err)
 	}
-	if id, err := g.DiscoverSession(context.Background(), worktree, now.Add(time.Minute)); err != nil || id != "" {
+	if id, err := g.DiscoverSession(context.Background(), worktree, DiscoveryWindow{Start: now.Add(time.Minute)}); err != nil || id != "" {
 		t.Fatalf("stale session: %q, %v", id, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := g.DiscoverSession(ctx, worktree, now); err == nil {
+	if _, err := g.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now}); err == nil {
 		t.Fatal("discovery ignored cancellation")
 	}
 }
@@ -319,19 +319,19 @@ func TestPiDiscoveryMatchesProject(t *testing.T) {
 	writeHeader("not-session.jsonl", "message", "msg-id", worktree, now.Add(time.Minute))
 	writeHeader("other.jsonl", "session", "other-id", other, now.Add(time.Minute))
 
-	g := Generic{Name: "pi"}
-	if id, err := g.DiscoverSession(context.Background(), worktree, now.Add(-time.Second)); err != nil || id != "wanted-id" {
+	g := Generic{Name: "pi", Config: config.Agent{Preset: "pi"}}
+	if id, err := g.DiscoverSession(context.Background(), worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "wanted-id" {
 		t.Fatalf("got %q, %v", id, err)
 	}
-	if id, err := g.DiscoverSession(context.Background(), t.TempDir(), now.Add(-time.Second)); err != nil || id != "" {
+	if id, err := g.DiscoverSession(context.Background(), t.TempDir(), DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "" {
 		t.Fatalf("wrong worktree: %q, %v", id, err)
 	}
-	if id, err := g.DiscoverSession(context.Background(), worktree, now.Add(time.Minute)); err != nil || id != "" {
+	if id, err := g.DiscoverSession(context.Background(), worktree, DiscoveryWindow{Start: now.Add(time.Minute)}); err != nil || id != "" {
 		t.Fatalf("stale session: %q, %v", id, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := g.DiscoverSession(ctx, worktree, now); err == nil {
+	if _, err := g.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now}); err == nil {
 		t.Fatal("discovery ignored cancellation")
 	}
 }
@@ -368,19 +368,19 @@ func TestVibeDiscoveryMatchesProject(t *testing.T) {
 		}
 	}
 
-	g := Generic{Name: "vibe"}
-	if id, err := g.DiscoverSession(context.Background(), worktree, now.Add(-time.Second)); err != nil || id != "wanted-id" {
+	g := Generic{Name: "vibe", Config: config.Agent{Preset: "vibe"}}
+	if id, err := g.DiscoverSession(context.Background(), worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "wanted-id" {
 		t.Fatalf("got %q, %v", id, err)
 	}
-	if id, err := g.DiscoverSession(context.Background(), t.TempDir(), now.Add(-time.Second)); err != nil || id != "" {
+	if id, err := g.DiscoverSession(context.Background(), t.TempDir(), DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "" {
 		t.Fatalf("wrong worktree: %q, %v", id, err)
 	}
-	if id, err := g.DiscoverSession(context.Background(), worktree, now.Add(time.Minute)); err != nil || id != "" {
+	if id, err := g.DiscoverSession(context.Background(), worktree, DiscoveryWindow{Start: now.Add(time.Minute)}); err != nil || id != "" {
 		t.Fatalf("stale session: %q, %v", id, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := g.DiscoverSession(ctx, worktree, now); err == nil {
+	if _, err := g.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now}); err == nil {
 		t.Fatal("discovery ignored cancellation")
 	}
 }
@@ -399,7 +399,7 @@ func TestGooseDiscoveryCLIAndSQLiteFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, err := parseGooseSessionList(arrayJSON, worktree, now.Add(-time.Second)); err != nil || id != "wanted-id" {
+	if id, err := parseGooseSessionList(arrayJSON, worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "wanted-id" {
 		t.Fatalf("array parse got %q, %v", id, err)
 	}
 	wrappedJSON, err := json.Marshal(map[string]any{
@@ -410,13 +410,13 @@ func TestGooseDiscoveryCLIAndSQLiteFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, err := parseGooseSessionList(wrappedJSON, worktree, now.Add(-time.Second)); err != nil || id != "wrapped-id" {
+	if id, err := parseGooseSessionList(wrappedJSON, worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "wrapped-id" {
 		t.Fatalf("wrapped parse got %q, %v", id, err)
 	}
-	if id, err := parseGooseSessionList(arrayJSON, t.TempDir(), now.Add(-time.Second)); err != nil || id != "" {
+	if id, err := parseGooseSessionList(arrayJSON, t.TempDir(), DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "" {
 		t.Fatalf("wrong worktree: %q, %v", id, err)
 	}
-	if id, err := parseGooseSessionList(arrayJSON, worktree, now.Add(time.Minute)); err != nil || id != "" {
+	if id, err := parseGooseSessionList(arrayJSON, worktree, DiscoveryWindow{Start: now.Add(time.Minute)}); err != nil || id != "" {
 		t.Fatalf("stale session: %q, %v", id, err)
 	}
 
@@ -426,8 +426,8 @@ func TestGooseDiscoveryCLIAndSQLiteFallback(t *testing.T) {
 		if err := os.WriteFile(script, []byte(content), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		g := Generic{Name: "goose", Config: config.Agent{Cmd: script}}
-		if id, err := g.DiscoverSession(ctx, worktree, now.Add(-time.Second)); err != nil || id != "wanted-id" {
+		g := Generic{Name: "goose", Config: config.Agent{Preset: "goose", Cmd: script}}
+		if id, err := g.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "wanted-id" {
 			t.Fatalf("CLI discovery got %q, %v", id, err)
 		}
 	}
@@ -460,19 +460,19 @@ func TestGooseDiscoveryCLIAndSQLiteFallback(t *testing.T) {
 		}
 	}
 
-	gFallback := Generic{Name: "goose", Config: config.Agent{Cmd: filepath.Join(t.TempDir(), "absent-goose")}}
-	if id, err := gFallback.DiscoverSession(ctx, worktree, now.Add(-time.Second)); err != nil || id != "db-wanted" {
+	gFallback := Generic{Name: "goose", Config: config.Agent{Preset: "goose", Cmd: filepath.Join(t.TempDir(), "absent-goose")}}
+	if id, err := gFallback.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "db-wanted" {
 		t.Fatalf("DB fallback got %q, %v", id, err)
 	}
-	if id, err := gFallback.DiscoverSession(ctx, t.TempDir(), now.Add(-time.Second)); err != nil || id != "" {
+	if id, err := gFallback.DiscoverSession(ctx, t.TempDir(), DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "" {
 		t.Fatalf("DB wrong worktree: %q, %v", id, err)
 	}
-	if id, err := gFallback.DiscoverSession(ctx, worktree, now.Add(time.Minute)); err != nil || id != "" {
+	if id, err := gFallback.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now.Add(time.Minute)}); err != nil || id != "" {
 		t.Fatalf("DB stale session: %q, %v", id, err)
 	}
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := gFallback.DiscoverSession(cancelCtx, worktree, now); err == nil {
+	if _, err := gFallback.DiscoverSession(cancelCtx, worktree, DiscoveryWindow{Start: now}); err == nil {
 		t.Fatal("DB fallback ignored cancellation")
 	}
 }
@@ -522,8 +522,8 @@ func TestKiroDiscoveryV3AndV2SQLite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	g := Generic{Name: "kiro"}
-	if id, err := g.DiscoverSession(ctx, worktree, now.Add(-time.Second)); err != nil || id != "v2-newer" {
+	g := Generic{Name: "kiro", Config: config.Agent{Preset: "kiro"}}
+	if id, err := g.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "v2-newer" {
 		t.Fatalf("expected newer V2 session, got %q, %v", id, err)
 	}
 
@@ -540,18 +540,18 @@ func TestKiroDiscoveryV3AndV2SQLite(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cliDir, "newest.jsonl"), append(jsonlLine, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if id, err := g.DiscoverSession(ctx, worktree, now.Add(-time.Second)); err != nil || id != "v3-newest" {
+	if id, err := g.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "v3-newest" {
 		t.Fatalf("expected newest V3 JSONL session, got %q, %v", id, err)
 	}
-	if id, err := g.DiscoverSession(ctx, t.TempDir(), now.Add(-time.Second)); err != nil || id != "" {
+	if id, err := g.DiscoverSession(ctx, t.TempDir(), DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "" {
 		t.Fatalf("wrong worktree: %q, %v", id, err)
 	}
-	if id, err := g.DiscoverSession(ctx, worktree, now.Add(time.Minute)); err != nil || id != "" {
+	if id, err := g.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now.Add(time.Minute)}); err != nil || id != "" {
 		t.Fatalf("stale session: %q, %v", id, err)
 	}
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := g.DiscoverSession(cancelCtx, worktree, now); err == nil {
+	if _, err := g.DiscoverSession(cancelCtx, worktree, DiscoveryWindow{Start: now}); err == nil {
 		t.Fatal("discovery ignored cancellation")
 	}
 }
@@ -584,8 +584,8 @@ func TestDroidDiscoveryMatchesProject(t *testing.T) {
 	writeLine("other-type.jsonl", map[string]any{"type": "message", "id": "ignored-id", "cwd": worktree, "timestamp": now.Add(time.Minute).Format(time.RFC3339Nano)})
 	writeLine("other.jsonl", map[string]any{"type": "session_start", "id": "other-id", "cwd": other, "timestamp": now.Add(time.Minute).Format(time.RFC3339Nano)})
 
-	g := Generic{Name: "droid"}
-	if id, err := g.DiscoverSession(context.Background(), worktree, now.Add(-time.Second)); err != nil || id != "wanted-id" {
+	g := Generic{Name: "droid", Config: config.Agent{Preset: "droid"}}
+	if id, err := g.DiscoverSession(context.Background(), worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "wanted-id" {
 		t.Fatalf("got %q, %v", id, err)
 	}
 
@@ -595,18 +595,18 @@ func TestDroidDiscoveryMatchesProject(t *testing.T) {
 	if err := os.Chtimes(noTS, future, future); err != nil {
 		t.Fatal(err)
 	}
-	if id, err := g.DiscoverSession(context.Background(), worktree, now.Add(-time.Second)); err != nil || id != "mtime-id" {
+	if id, err := g.DiscoverSession(context.Background(), worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "mtime-id" {
 		t.Fatalf("mtime fallback got %q, %v", id, err)
 	}
-	if id, err := g.DiscoverSession(context.Background(), t.TempDir(), now.Add(-time.Second)); err != nil || id != "" {
+	if id, err := g.DiscoverSession(context.Background(), t.TempDir(), DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "" {
 		t.Fatalf("wrong worktree: %q, %v", id, err)
 	}
-	if id, err := g.DiscoverSession(context.Background(), worktree, now.Add(time.Minute)); err != nil || id != "" {
+	if id, err := g.DiscoverSession(context.Background(), worktree, DiscoveryWindow{Start: now.Add(time.Minute)}); err != nil || id != "" {
 		t.Fatalf("stale session: %q, %v", id, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := g.DiscoverSession(ctx, worktree, now); err == nil {
+	if _, err := g.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now}); err == nil {
 		t.Fatal("discovery ignored cancellation")
 	}
 }
@@ -625,7 +625,7 @@ func TestAuggieDiscoveryCLIJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, err := parseAuggieSessionList(arrayJSON, worktree, now.Add(-time.Second)); err != nil || id != "wanted-id" {
+	if id, err := parseAuggieSessionList(arrayJSON, worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "wanted-id" {
 		t.Fatalf("array parse got %q, %v", id, err)
 	}
 	wrappedJSON, err := json.Marshal(map[string]any{
@@ -636,13 +636,13 @@ func TestAuggieDiscoveryCLIJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, err := parseAuggieSessionList(wrappedJSON, worktree, now.Add(-time.Second)); err != nil || id != "wrapped-id" {
+	if id, err := parseAuggieSessionList(wrappedJSON, worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "wrapped-id" {
 		t.Fatalf("wrapped parse got %q, %v", id, err)
 	}
-	if id, err := parseAuggieSessionList(arrayJSON, t.TempDir(), now.Add(-time.Second)); err != nil || id != "" {
+	if id, err := parseAuggieSessionList(arrayJSON, t.TempDir(), DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "" {
 		t.Fatalf("wrong worktree: %q, %v", id, err)
 	}
-	if id, err := parseAuggieSessionList(arrayJSON, worktree, now.Add(time.Minute)); err != nil || id != "" {
+	if id, err := parseAuggieSessionList(arrayJSON, worktree, DiscoveryWindow{Start: now.Add(time.Minute)}); err != nil || id != "" {
 		t.Fatalf("stale session: %q, %v", id, err)
 	}
 
@@ -652,8 +652,8 @@ func TestAuggieDiscoveryCLIJSON(t *testing.T) {
 		if err := os.WriteFile(script, []byte(content), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		g := Generic{Name: "auggie", Config: config.Agent{Cmd: script}}
-		if id, err := g.DiscoverSession(ctx, worktree, now.Add(-time.Second)); err != nil || id != "wanted-id" {
+		g := Generic{Name: "auggie", Config: config.Agent{Preset: "auggie", Cmd: script}}
+		if id, err := g.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "wanted-id" {
 			t.Fatalf("CLI discovery got %q, %v", id, err)
 		}
 	}

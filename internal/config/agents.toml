@@ -1,0 +1,139 @@
+default_agent = "codex"
+
+[agents.codex]
+preset = "codex"
+cmd = "codex"
+new = ["{{.Prompt}}"]
+resume = ["resume", "{{.SessionID}}", "{{.Prompt}}"]
+
+[agents.agy]
+preset = "agy"
+cmd = "agy"
+new = ["{{if .Prompt}}-i{{end}}", "{{.Prompt}}"]
+resume = ["--conversation", "{{.SessionID}}", "{{if .Prompt}}-i{{end}}", "{{.Prompt}}"]
+
+[agents.opencode]
+preset = "opencode"
+cmd = "opencode"
+new = ["{{if .Prompt}}--prompt{{end}}", "{{.Prompt}}"]
+resume = ["--session", "{{.SessionID}}", "{{if .Prompt}}--prompt{{end}}", "{{.Prompt}}"]
+
+[agents.claude]
+preset = "claude"
+cmd = "claude"
+generate_session_id = true
+new = ["--session-id", "{{.SessionID}}", "{{if .Prompt}}--{{end}}", "{{.Prompt}}"]
+resume = ["--resume", "{{.SessionID}}", "{{if .Prompt}}--{{end}}", "{{.Prompt}}"]
+
+[agents.qoder]
+preset = "qoder"
+cmd = "qoder"
+generate_session_id = true
+new = ["--session-id", "{{.SessionID}}", "{{if .Prompt}}--prompt-interactive{{end}}", "{{.Prompt}}"]
+resume = ["--resume", "{{.SessionID}}", "{{if .Prompt}}--prompt-interactive{{end}}", "{{.Prompt}}"]
+
+[agents.kimi]
+preset = "kimi"
+cmd = "kimi"
+# --prompt is non-interactive and enables automatic approvals.
+manual_prompt = true
+new = []
+resume = ["--session", "{{.SessionID}}"]
+
+[agents.cursor-agent]
+preset = "cursor-agent"
+cmd = "cursor-agent"
+session_create = ["create-chat"]
+new = ["--resume", "{{.SessionID}}", "{{if .Prompt}}--{{end}}", "{{.Prompt}}"]
+resume = ["--resume", "{{.SessionID}}", "{{if .Prompt}}--{{end}}", "{{.Prompt}}"]
+
+[agents.crush]
+preset = "crush"
+cmd = "crush"
+manual_prompt = true
+new = []
+resume = ["--session", "{{.SessionID}}"]
+
+[agents.kilo]
+preset = "kilo"
+cmd = "kilo"
+manual_prompt = true
+new = []
+resume = ["--session", "{{.SessionID}}"]
+
+[agents.gemini]
+preset = "gemini"
+cmd = "gemini"
+new = ["{{if .Prompt}}--prompt-interactive{{end}}", "{{.Prompt}}"]
+resume = ["--resume", "{{.SessionID}}", "{{if .Prompt}}--prompt-interactive{{end}}", "{{.Prompt}}"]
+
+[agents.copilot]
+preset = "copilot"
+cmd = "copilot"
+generate_session_id = true
+new = ["--session-id", "{{.SessionID}}", "{{if .Prompt}}--interactive={{.Prompt}}{{end}}"]
+resume = ["--session-id", "{{.SessionID}}", "{{if .Prompt}}--interactive={{.Prompt}}{{end}}"]
+
+[agents.aider]
+preset = "aider"
+cmd = "aider"
+generate_session_id = true
+manual_prompt = true
+new = ["--chat-history-file", ".maestro/local/aider-{{.SessionID}}.history.md", "--no-restore-chat-history"]
+resume = ["--chat-history-file", ".maestro/local/aider-{{.SessionID}}.history.md", "--restore-chat-history"]
+
+[agents.cline]
+preset = "cline"
+cmd = "cline"
+# Positional prompts run one-shot mode with auto-approval enabled.
+manual_prompt = true
+new = ["--tui"]
+resume = ["--tui", "--id", "{{.SessionID}}"]
+
+[agents.qwen]
+preset = "qwen"
+cmd = "qwen"
+new = ["{{if .Prompt}}--prompt-interactive{{end}}", "{{.Prompt}}"]
+resume = ["--resume", "{{.SessionID}}", "{{if .Prompt}}--prompt-interactive{{end}}", "{{.Prompt}}"]
+
+[agents.pi]
+preset = "pi"
+cmd = "pi"
+new = ["{{if .Prompt}}--{{end}}", "{{.Prompt}}"]
+resume = ["--session", "{{.SessionID}}", "{{if .Prompt}}--{{end}}", "{{.Prompt}}"]
+
+[agents.vibe]
+preset = "vibe"
+cmd = "vibe"
+# --resume and positional prompts are mutually exclusive.
+manual_prompt = true
+new = []
+resume = ["--resume", "{{.SessionID}}"]
+
+[agents.goose]
+preset = "goose"
+cmd = "goose"
+manual_prompt = true
+new = ["session"]
+resume = ["session", "--resume", "--session-id", "{{.SessionID}}"]
+
+[agents.kiro]
+preset = "kiro"
+cmd = "kiro-cli"
+manual_prompt = true
+new = ["chat"]
+resume = ["chat", "--resume-id", "{{.SessionID}}"]
+
+[agents.droid]
+preset = "droid"
+cmd = "droid"
+manual_prompt = true
+new = []
+resume = ["--resume", "{{.SessionID}}"]
+
+[agents.auggie]
+preset = "auggie"
+cmd = "auggie"
+manual_prompt = true
+new = []
+resume = ["--resume", "{{.SessionID}}"]

@@ -36,8 +36,25 @@ func (g Generic) CreateSession(ctx context.Context, dir string) (string, error) 
 	return id, nil
 }
 
+// DiscoveryWindow bounds native metadata to one launch. Before is exclusive.
+type DiscoveryWindow struct {
+	Start, Before time.Time
+	StrictStart   bool
+}
+
+func (w DiscoveryWindow) lowerBound() time.Time {
+	if w.StrictStart {
+		return w.Start
+	}
+	return w.Start.Add(-time.Second)
+}
+
+func (w DiscoveryWindow) contains(ts time.Time) bool {
+	return !ts.IsZero() && !ts.Before(w.lowerBound()) && (w.Before.IsZero() || ts.Before(w.Before))
+}
+
 // DiscoverSession matches identity metadata to a unique task worktree.
-func (g Generic) DiscoverSession(ctx context.Context, dir string, since time.Time) (string, error) {
+func (g Generic) DiscoverSession(ctx context.Context, dir string, window DiscoveryWindow) (string, error) {
 	if g.Config.SessionFile != "" {
 		f, err := os.Open(filepath.Join(dir, g.Config.SessionFile))
 		if os.IsNotExist(err) {
@@ -51,7 +68,9 @@ func (g Generic) DiscoverSession(ctx context.Context, dir string, since time.Tim
 		if err != nil {
 			return "", err
 		}
-		if info.ModTime().Before(since) {
+		fileWindow := window
+		fileWindow.StrictStart = true
+		if !fileWindow.contains(info.ModTime()) {
 			return "", nil
 		}
 		b, err := io.ReadAll(io.LimitReader(f, 513))
@@ -68,10 +87,10 @@ func (g Generic) DiscoverSession(ctx context.Context, dir string, since time.Tim
 	if err != nil {
 		return "", err
 	}
-	switch g.Name {
+	switch g.Config.Preset {
 	case "crush", "kilo":
 		args := []string{"session", "list", "--format", "json"}
-		if g.Name == "crush" {
+		if g.Config.Preset == "crush" {
 			args = []string{"session", "list", "--json"}
 		}
 		cmd := exec.CommandContext(ctx, g.Config.Cmd, args...)
@@ -105,7 +124,7 @@ func (g Generic) DiscoverSession(ctx context.Context, dir string, since time.Tim
 					created = time.UnixMilli(millis)
 				}
 			}
-			if !created.Before(since.Add(-time.Second)) && created.After(latest) {
+			if window.contains(created) && created.After(latest) {
 				id, latest = e.ID, created
 				if e.UUID != "" {
 					id = e.UUID
@@ -145,20 +164,20 @@ func (g Generic) DiscoverSession(ctx context.Context, dir string, since time.Tim
 			if json.NewDecoder(io.LimitReader(f, 2<<20)).Decode(&meta) != nil {
 				return nil
 			}
-			if meta.ProjectHash == expected && meta.Kind != "subagent" && meta.SessionID != "" && !meta.StartTime.Before(since.Add(-time.Second)) && meta.StartTime.After(latest) {
+			if meta.ProjectHash == expected && meta.Kind != "subagent" && meta.SessionID != "" && window.contains(meta.StartTime) && meta.StartTime.After(latest) {
 				id, latest = meta.SessionID, meta.StartTime
 			}
 			return nil
 		})
 		return id, err
 	case "kimi":
-		return discoverKimi(ctx, filepath.Join(home, ".kimi-code", "sessions"), dir, since)
+		return discoverKimi(ctx, filepath.Join(home, ".kimi-code", "sessions"), dir, window)
 	case "codex":
 		root := os.Getenv("CODEX_HOME")
 		if root == "" {
 			root = filepath.Join(home, ".codex")
 		}
-		return discoverCodex(ctx, filepath.Join(root, "sessions"), dir, since)
+		return discoverCodex(ctx, filepath.Join(root, "sessions"), dir, window)
 	case "agy":
 		b, err := os.ReadFile(filepath.Join(home, ".gemini", "antigravity-cli", "cache", "last_conversations.json"))
 		if os.IsNotExist(err) {
@@ -184,7 +203,7 @@ func (g Generic) DiscoverSession(ctx context.Context, dir string, since time.Tim
 					continue
 				}
 				// A stale cache entry must never attach a fresh launch to an old session.
-				if !created.IsZero() && !created.Before(since.Add(-time.Second)) {
+				if window.contains(created) {
 					return id, nil
 				}
 
@@ -199,7 +218,7 @@ func (g Generic) DiscoverSession(ctx context.Context, dir string, since time.Tim
 		err := cmd.Run()
 		b := out.Bytes()
 		if err != nil {
-			id, fallbackErr := discoverOpenCodeDB(ctx, dir, since)
+			id, fallbackErr := discoverOpenCodeDB(ctx, dir, window)
 			if fallbackErr == nil {
 				return id, nil
 			}
@@ -210,7 +229,7 @@ func (g Generic) DiscoverSession(ctx context.Context, dir string, since time.Tim
 			Created       int64
 		}
 		if err := json.Unmarshal(b, &entries); err != nil {
-			id, fallbackErr := discoverOpenCodeDB(ctx, dir, since)
+			id, fallbackErr := discoverOpenCodeDB(ctx, dir, window)
 			if fallbackErr == nil {
 				return id, nil
 			}
@@ -219,34 +238,34 @@ func (g Generic) DiscoverSession(ctx context.Context, dir string, since time.Tim
 		var id string
 		var latest int64
 		for _, e := range entries {
-			if sameDirectory(e.Directory, dir) && e.Created >= since.Add(-time.Second).UnixMilli() && e.Created >= latest {
+			if sameDirectory(e.Directory, dir) && window.contains(time.UnixMilli(e.Created)) && e.Created >= latest {
 				latest, id = e.Created, e.ID
 			}
 		}
 		return id, nil
 	case "cline":
-		return discoverCline(ctx, home, dir, since)
+		return discoverCline(ctx, home, dir, window)
 	case "qwen":
-		return discoverQwen(ctx, home, dir, since)
+		return discoverQwen(ctx, home, dir, window)
 	case "pi":
-		return discoverPi(ctx, home, dir, since)
+		return discoverPi(ctx, home, dir, window)
 	case "vibe":
-		return discoverVibe(ctx, home, dir, since)
+		return discoverVibe(ctx, home, dir, window)
 	case "goose":
-		return discoverGoose(ctx, g.Config.Cmd, home, dir, since)
+		return discoverGoose(ctx, g.Config.Cmd, home, dir, window)
 	case "kiro":
-		return discoverKiro(ctx, home, dir, since)
+		return discoverKiro(ctx, home, dir, window)
 	case "droid":
-		return discoverDroid(ctx, home, dir, since)
+		return discoverDroid(ctx, home, dir, window)
 	case "auggie":
-		return discoverAuggie(ctx, g.Config.Cmd, dir, since)
+		return discoverAuggie(ctx, g.Config.Cmd, dir, window)
 	}
 	return "", nil
 }
 
 // Kimi Code writes state.json under sessions/<workDirKey>/<sessionId>/.
 // Only identity metadata is read; conversation content stays with the agent.
-func discoverKimi(ctx context.Context, root, dir string, since time.Time) (string, error) {
+func discoverKimi(ctx context.Context, root, dir string, window DiscoveryWindow) (string, error) {
 	var id string
 	var latest time.Time
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -278,7 +297,7 @@ func discoverKimi(ctx context.Context, root, dir string, since time.Time) (strin
 		if json.NewDecoder(io.LimitReader(f, 2<<20)).Decode(&state) != nil {
 			return nil
 		}
-		if state.WorkDir != "" && sameDirectory(state.WorkDir, dir) && !state.CreatedAt.Before(since.Add(-time.Second)) && state.CreatedAt.After(latest) {
+		if state.WorkDir != "" && sameDirectory(state.WorkDir, dir) && window.contains(state.CreatedAt) && state.CreatedAt.After(latest) {
 			id, latest = filepath.Base(filepath.Dir(path)), state.CreatedAt
 		}
 		return nil
@@ -295,7 +314,7 @@ func sameDirectory(a, b string) bool {
 	return filepath.Clean(a) == filepath.Clean(b)
 }
 
-func discoverCodex(ctx context.Context, root, dir string, since time.Time) (string, error) {
+func discoverCodex(ctx context.Context, root, dir string, window DiscoveryWindow) (string, error) {
 	var id string
 	var latest time.Time
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -315,7 +334,8 @@ func discoverCodex(ctx context.Context, root, dir string, since time.Time) (stri
 		if err != nil {
 			return err
 		}
-		if info.ModTime().Before(since) {
+		// Filesystem timestamps can lag the clock used for session metadata.
+		if info.ModTime().Before(window.Start.Add(-time.Second)) {
 			return nil
 		}
 		f, err := os.Open(path)
@@ -339,7 +359,7 @@ func discoverCodex(ctx context.Context, root, dir string, since time.Time) (stri
 		if err != nil {
 			created = info.ModTime()
 		}
-		if !created.Before(since.Add(-time.Second)) && created.After(latest) {
+		if window.contains(created) && created.After(latest) {
 			id, latest = record.Payload.ID, created
 		}
 		return nil
@@ -351,7 +371,7 @@ func (g Generic) Hints() []string {
 	if g.Config.InputHints != nil {
 		return g.Config.InputHints
 	}
-	if g.Name == "codex" {
+	if g.UsesNativePrompts() {
 		// Codex redraws approval dialogs; inspect their current screen instead
 		// of matching conversation text or stale terminal output.
 		return nil

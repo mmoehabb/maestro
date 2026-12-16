@@ -444,14 +444,14 @@ button:active {
 }
 
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--brand);
+  border-color: transparent;
+  color: #fff7f2;
   font-weight: 600;
 }
 
 button.primary:hover {
-  background: var(--accent-2);
+  background: #c3432e;
 }
 
 button.ghost {
@@ -1403,16 +1403,11 @@ summary {
   color: var(--muted);
 }
 
-.board-open :is(#taskList, #completed, #newSessionBtn) {
-  display: none;
-}
-
 #sessionViewModes {
   display: flex;
   gap: 2px;
   padding: 2px;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   background: var(--bg);
 }
 
@@ -1431,7 +1426,7 @@ summary {
 }
 
 #sessionViewModes button[aria-pressed="true"] {
-  border-color: var(--border);
+  background: var(--panel-3);
 }
 
 #boardView {
@@ -1469,16 +1464,42 @@ summary {
   color: var(--muted);
 }
 
-#boardNewSession {
-  flex: none;
-  min-height: 40px;
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent-2);
+button.icon-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 13px;
+  white-space: nowrap;
 }
 
-#boardNewSession:hover {
-  background: var(--accent);
+.icon-label svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.9;
+}
+
+#actionsBtn svg {
+  stroke-width: 3.5;
+}
+
+#boardNewSession {
+  flex: none;
+  min-height: 36px;
+  padding-inline: 13px;
+}
+
+#attention {
+  border-color: transparent;
+}
+
+#attentionCount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.icon-btn[aria-expanded="true"] {
+  background: var(--panel-3);
   color: var(--text);
 }
 
@@ -1845,3 +1866,234 @@ button svg {
 #browserScreen { display: block; width: 100%; flex: 1; min-height: 0; background: white; touch-action: none; }
 #browserTyping { display: none; }
 @media (pointer: coarse) { #browserTyping { display: block; } }
+
+/* Session overview and project navigation */
+#app:not(.overview-open) #projectLinks,
+.overview-open :is(#sideSearch, #taskList, #completed),
+.overview-open:has(.project-link:first-child[aria-current="true"]) .side-head {
+  display: none;
+}
+
+.overview-open #sideProject {
+  margin: 12px 0 4px;
+  justify-content: space-between;
+}
+
+.overview-open #sideProject::before {
+  content: "Projects";
+  color: var(--muted);
+  font-weight: 600;
+}
+
+#projectLinks {
+  padding: 0 10px;
+}
+
+.project-link {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.project-link[aria-current="true"] {
+  color: var(--accent-2);
+  background: var(--accent-soft);
+}
+
+#filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 var(--board-gutter) 18px;
+}
+
+#filters > * {
+  min-width: 0;
+  height: 38px;
+}
+
+#filters #search {
+  flex: 1 1 220px;
+}
+
+#filters #projectList {
+  flex: 0 1 220px;
+}
+
+#attention[aria-pressed="true"] {
+  border-color: var(--warn);
+  color: #ecc079;
+  background: #302616;
+}
+
+#overview {
+  overflow: auto;
+  padding: 0 var(--board-gutter) 24px;
+  scrollbar-gutter: stable;
+}
+
+#overview summary {
+  padding: 16px 0;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+#overview .overview-row {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) 1fr 1.2fr 1fr 64px;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  gap: 12px;
+  height: auto;
+  padding: 12px 8px;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.overview-row :is(span, strong, small) {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.overview-row strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.overview-row small {
+  margin-top: 3px;
+  font-size: 12px;
+}
+
+.overview-row > :last-child {
+  text-align: right;
+}
+
+#overview .headings {
+  position: sticky;
+  top: 0;
+  font-weight: 600;
+  border-color: var(--border);
+}
+
+#overview button:is(:hover, :focus-visible), .project-link:hover {
+  background: var(--panel-2);
+}
+
+.activity {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.activity[data-state="working"] {
+  color: #96c7a0;
+}
+
+.activity[data-state="needs_input"] {
+  font-weight: 600;
+  color: #ecc079;
+}
+
+.activity[data-state="crashed"] {
+  color: #ed9992;
+}
+
+#liveStatus:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 12px;
+  background: var(--panel);
+  max-height: 22dvh;
+  overflow: auto;
+}
+
+#noticeBadge {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+#actionsMenu .group-start {
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+
+@container (max-width: 720px) {
+  #filters :is(#search, #projectList) {
+    flex: 1 1 42%;
+  }
+
+  #overview .headings {
+    display: none;
+  }
+
+  #overview button.overview-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 6px 12px;
+    padding-inline: 2px;
+    font-size: 12px;
+  }
+
+  .overview-row > :first-child {
+    grid-column: span 2;
+  }
+
+  .overview-row > :nth-child(3) {
+    grid-area: 1 / 3;
+    text-align: right;
+  }
+}
+
+@media (pointer: coarse) {
+  #filters > *, #boardNewSession, #sessionViewModes button, .project-link {
+    min-height: var(--touch);
+  }
+}
+
+#filters #jumpLane {
+  width: auto;
+  flex: 1 1 130px;
+  max-width: 210px;
+}
+
+@media (min-width: 881px) {
+  #app:not(.collapsed) #filters #projectList {
+    display: none;
+  }
+}
+
+@container (max-width: 420px) {
+  #sessionViewModes button {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+
+  #topbar {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+
+  #topbar:has(#sessionViewModes:not([hidden])) .crumb {
+    display: none;
+  }
+
+  #sessionViewModes {
+    margin-inline: auto;
+  }
+}

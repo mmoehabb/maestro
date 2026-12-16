@@ -95,16 +95,23 @@ maestro service stop                   # agents save their history first
   **Symbols** for punctuation or tap **Ctrl** or **Alt** to modify the next
   key. Select **Use device keyboard** for multilingual input alongside the
   terminal shortcuts. **Use Maestro keyboard** restores the custom layout.
-- Search sessions across all projects or select a project to filter the
-  sidebar. Select **New session** and choose a project in the dialog. If the
-  sidebar is filtered, that project is preselected. Choose a local or
+- Use **List** to scan session titles, projects, agents, activity, Git
+  progress and last update times. Search across projects or select a project
+  to narrow the results. **Needs input** filters List and Board to agents
+  waiting for a response. **Unavailable** means the server has no live view
+  of that project. Checking activity does not start agents or claim a daemon
+  lease. Open a session to connect, then use **Return to sessions** or
+  **Return to board** to go back to the filtered view.
+- Select **New session** and choose a project in the dialog. The current
+  project filter sets the default. Choose a local or
   remote-tracking branch for the worktree, or select **Custom ref…** to
   enter a tag, commit, or other Git ref. Expand Completed to find merged,
   closed and archived sessions.
 - Select **Board** to see sessions grouped by lifecycle. Search and project
   filters apply to the board, and cards move automatically as sessions are
   updated. Select a column heading to collapse or expand it. All columns,
-  including **Archived**, start expanded. Open a card for its terminal and
+  including **Archived**, start expanded. Use **Jump to…** to reach a column
+  directly. Open a card for its terminal and
   actions, then use the board icon to return. Maestro remembers your **List**
   or **Board** preference in the browser.
 - Select **Diff** to compare the worktree with its base branch. Drag the
@@ -112,7 +119,8 @@ maestro service stop                   # agents save their history first
   or expand the panel. Use Refresh to load the latest changes.
 - The **⋯ Actions** menu includes agent switching, restart, timeline, notes,
   rename, checkpoints, stop and cleanup. On phones it also includes push
-  and pull request actions.
+  and pull request actions. Use the arrow keys to move between actions
+  and Escape to return to the menu button.
 - Binding anything other than the loopback interface (for example
   `--host 0.0.0.0`) requires a password. A random password is generated at
   startup and printed exactly once in the CLI output; store it immediately,

@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f2e9">
-  <meta name="description" content="Conduct your coding agents with Maestro. Run tasks in isolated Git worktrees, switch agents with context, and take each task from prompt to pull request—all in your terminal.">
+  <meta name="description" content="Run coding agents in parallel with Maestro. Monitor sessions across projects, switch agents with context, and review pull requests from your browser or terminal.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Maestro — Your agents. In concert.">
-  <meta property="og:description" content="One terminal. Multiple coding agents. A little more harmony. Meet the open-source workspace for agent sessions.">
+  <meta property="og:description" content="An open-source workspace for parallel coding agents. Follow sessions in the browser or terminal, isolate changes with Git worktrees, and take tasks from prompt to pull request.">
   <meta name="twitter:card" content="summary">
   <title>Maestro — Your agents. In concert.</title>
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
@@ -20,7 +20,7 @@
     <a class="wordmark" href="#top" aria-label="Maestro home"><span class="brand-mark" aria-hidden="true">m<span>♪</span></span>maestro<span class="wordmark-period">.</span></a>
     <nav aria-label="Main navigation">
       <a href="#why">Why Maestro</a>
-      <a href="#workflow">The workflow</a>
+      <a href="#web-app">Web app</a>
       <a class="nav-github" href="https://github.com/mmoehabb/maestro">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
@@ -31,12 +31,12 @@
         <div class="hero-copy">
           <p class="eyebrow"><span class="small-note" aria-hidden="true">♪</span> A little orchestration. A lot of possibility.</p>
           <h1 id="hero-title">Your agents.<br><em>In concert.</em></h1>
-          <p class="hero-description">Big ideas take more than one session. Give your coding agents a shared stage—with separate worktrees, preserved context, and you at the conductor’s stand.</p>
+          <p class="hero-description">Run coding agents in parallel, see which ones need input, and take each task from prompt to pull request in your browser or terminal.</p>
           <div class="hero-actions">
-            <a class="button" href="#get-started">Take the baton <span aria-hidden="true">↗</span></a>
-            <a class="text-link" href="#demo">See it in action <span aria-hidden="true">↓</span></a>
+            <a class="button" href="#get-started">Get started <span aria-hidden="true">↗</span></a>
+            <a class="text-link" href="#web-app">Explore the web app <span aria-hidden="true">↓</span></a>
           </div>
-          <p class="hero-footnote">Open source. Terminal native. Yours to conduct.</p>
+          <p class="hero-footnote">Open source under the MIT license.</p>
         </div>
       </section>
 
@@ -300,13 +300,29 @@
       </div>
     </div>
 
+    <section class="web-showcase wrap" id="web-app" aria-labelledby="web-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">Browser workspace</p><h2 id="web-title">See which agents<br>need you.</h2></div>
+        <p>Monitor sessions across projects in List or Board, filter to agents waiting for input, and jump straight into a live terminal.</p>
+      </div>
+      <figure>
+        <img src="./assets/session-board.webp" width="1366" height="768" loading="lazy" decoding="async" alt="Maestro’s session board with two projects, five Git lifecycle columns, and two sessions marked Needs input.">
+        <figcaption>Agent activity stays visible alongside Git progress. Shown with sample sessions.</figcaption>
+      </figure>
+      <div class="web-features">
+        <article><h3>Pick up from your phone</h3><p>Open a live agent terminal, respond with Maestro’s on-screen keyboard or your device keyboard, and jump between board columns.</p></article>
+        <article><h3>Review before you publish</h3><p>Inspect the worktree diff, then edit the pull request title and description before pushing the branch and creating the pull request.</p></article>
+        <article><h3>Choose how each project runs</h3><p>Use separate Git worktrees or run sessions in an existing folder. An optional host terminal is available with sign-in.</p></article>
+      </div>
+    </section>
+
     <section class="why-section" id="why" aria-labelledby="why-title">
       <div class="wrap why-layout">
         <div class="why-intro"><p class="eyebrow">02 / The arrangement</p><h2 id="why-title">Stay in flow.<br><em>Keep the context.</em></h2><p>For developers running parallel tasks, trying different agents, or returning to work that deserves more than a fresh chat.</p><span class="large-clef" aria-hidden="true">♪</span></div>
         <div class="features">
           <article><span class="feature-number">01</span><div><h3>A worktree for every idea.</h3><p>Run a fix, a feature, and a refactor side by side. Each task gets its own Git worktree and branch, so agents can work without stepping on each other’s changes.</p></div></article>
           <article><span class="feature-number">02</span><div><h3>Change agents. Keep the thread.</h3><p>Hand a task to another agent with its goal, notes, recent conversation, and Git state. Return to a previous agent and resume its own saved session.</p></div></article>
-          <article><span class="feature-number">03</span><div><h3>Pick up where you left off.</h3><p>Quit, come back, and restore your task tabs. Session identities and history stay saved, with native conversation import for Codex, agy, and OpenCode.</p></div></article>
+          <article><span class="feature-number">03</span><div><h3>Pick up where you left off.</h3><p>Detach and let agents keep running in the background. Reattach to restore your task tabs, or inspect saved sessions and conversation history in the timeline.</p></div></article>
           <article><span class="feature-number">04</span><div><h3>From first prompt to pull request.</h3><p>Push your branch, create a pull request on GitHub, GitLab, or Codeberg, follow CI and reviews, then merge and clean up—all from the same workspace.</p></div></article>
         </div>
       </div>
@@ -323,11 +339,11 @@
     </section>
 
     <section class="get-started-section wrap" id="get-started" aria-labelledby="get-started-title">
-      <div class="install-intro"><p class="eyebrow">04 / Your opening act</p><h2 id="get-started-title">Ready when<br><em>you are.</em></h2><p>Bring your terminal, a Git repository, and your favorite coding agent. Maestro takes care of the arrangement.</p><a class="text-link" href="https://github.com/mmoehabb/maestro#readme">Read the full documentation <span aria-hidden="true">↗</span></a></div>
+      <div class="install-intro"><p class="eyebrow">04 / Your opening act</p><h2 id="get-started-title">Ready when<br><em>you are.</em></h2><p>Install Maestro and an agent CLI, then open the browser workspace or start a task in the terminal.</p><a class="text-link" href="https://github.com/mmoehabb/maestro#readme">Read the full documentation <span aria-hidden="true">↗</span></a></div>
       <div class="install-guide">
         <div class="install-step"><div class="install-heading"><span>01</span><h3>Install Maestro</h3></div><p>From source with <strong>Go 1.26+</strong>. Make sure your Go binary directory (usually <code>~/go/bin</code>) is on your <code>PATH</code>.</p><div class="code-block"><pre><code id="install-command">go install github.com/mmoehabb/maestro/cmd/maestro@latest</code></pre><button class="copy-button" type="button" data-copy="install-command" aria-label="Copy install command" hidden>Copy</button></div></div>
-        <div class="install-step"><div class="install-heading"><span>02</span><h3>Set the stage</h3></div><p>Install and authenticate at least one supported agent CLI separately. In a Git checkout with at least one commit, check your setup:</p><div class="code-block"><pre><code id="doctor-command">maestro doctor</code></pre><button class="copy-button" type="button" data-copy="doctor-command" aria-label="Copy setup check command" hidden>Copy</button></div></div>
-        <div class="install-step"><div class="install-heading"><span>03</span><h3>Start your first session</h3></div><p>Create a task, then open Maestro to launch the agent. Use an agent you have installed; this example uses Codex.</p><div class="code-block"><pre><code id="start-command">maestro new "Fix login" -a codex -p "Repair the login flow"
+        <div class="install-step"><div class="install-heading"><span>02</span><h3>Set the stage</h3></div><p>Install and authenticate at least one supported agent CLI separately. Check your setup with:</p><div class="code-block"><pre><code id="doctor-command">maestro doctor</code></pre><button class="copy-button" type="button" data-copy="doctor-command" aria-label="Copy setup check command" hidden>Copy</button></div></div>
+        <div class="install-step"><div class="install-heading"><span>03</span><h3>Start your first session</h3></div><p>Run <code>maestro serve</code> and open <a href="http://127.0.0.1:3484">127.0.0.1:3484</a> to add a project in your browser. For a terminal session, run these commands from a Git checkout with at least one commit. Use an agent you have installed; this example uses Codex.</p><div class="code-block"><pre><code id="start-command">maestro new "Fix login" -a codex -p "Repair the login flow"
 maestro</code></pre><button class="copy-button" type="button" data-copy="start-command" aria-label="Copy first session commands" hidden>Copy</button></div></div>
         <p class="install-note">Using GitHub, GitLab, or Codeberg PR features? Authenticate with <code>gh auth login</code>, <code>glab auth login</code>, or <code>tea login add</code> (or token environment variables). Using Kimi Code, Charm Crush, Kilo, or Aider? Enter your prompt inside the agent pane instead of using <code>-p</code>. Use <code>prefix H</code> to copy a handoff instruction for these agents.</p>
         <p id="copy-status" class="copy-status" role="status" aria-live="polite" aria-atomic="true"></p>
@@ -335,6 +351,6 @@ maestro</code></pre><button class="copy-button" type="button" data-copy="start-c
     </section>
     <section class="closing wrap" aria-label="Contribute to Maestro"><p>Great work has a rhythm.</p><div><h2>Make it <em>yours.</em></h2><a class="button" href="https://github.com/mmoehabb/maestro">Find Maestro on GitHub <span aria-hidden="true">↗</span></a></div></section>
   </main>
-  <footer class="site-footer wrap"><a class="wordmark" href="#top" aria-label="Maestro home">maestro<span class="wordmark-period">.</span></a><p>A little more harmony in your terminal.</p><div><a href="https://github.com/mmoehabb/maestro/blob/main/LICENSE">MIT license</a><a href="https://github.com/mmoehabb/maestro/issues">Feedback <span aria-hidden="true">↗</span></a></div></footer>
+  <footer class="site-footer wrap"><a class="wordmark" href="#top" aria-label="Maestro home">maestro<span class="wordmark-period">.</span></a><p>Parallel coding agents in your browser and terminal.</p><div><a href="https://github.com/mmoehabb/maestro/blob/main/LICENSE">MIT license</a><a href="https://github.com/mmoehabb/maestro/issues">Feedback <span aria-hidden="true">↗</span></a></div></footer>
 </body>
 </html>

@@ -109,8 +109,8 @@ func validSessionID(id string) bool {
 	return id != "" && len(id) <= 512 && !strings.ContainsAny(id, " \t\r\n\x00\x1b/\\")
 }
 
-func sessionEligible(ts, since, latest time.Time) bool {
-	return !ts.IsZero() && !ts.Before(since.Add(-time.Second)) && ts.After(latest)
+func sessionEligible(ts time.Time, window DiscoveryWindow, latest time.Time) bool {
+	return window.contains(ts) && ts.After(latest)
 }
 
 func firstNonEmpty(values ...string) string {
@@ -131,7 +131,7 @@ func firstTimeJSON(values ...json.RawMessage) time.Time {
 	return time.Time{}
 }
 
-func discoverCline(ctx context.Context, home, dir string, since time.Time) (string, error) {
+func discoverCline(ctx context.Context, home, dir string, window DiscoveryWindow) (string, error) {
 	dataDir := os.Getenv("CLINE_DATA_DIR")
 	if dataDir == "" {
 		dataDir = filepath.Join(home, ".cline", "data")
@@ -140,7 +140,7 @@ func discoverCline(ctx context.Context, home, dir string, since time.Time) (stri
 	if dbDir == "" {
 		dbDir = filepath.Join(dataDir, "db")
 	}
-	if id, err := discoverClineDB(ctx, filepath.Join(dbDir, "sessions.db"), dir, since); err == nil && id != "" {
+	if id, err := discoverClineDB(ctx, filepath.Join(dbDir, "sessions.db"), dir, window); err == nil && id != "" {
 		return id, nil
 	}
 	if err := ctx.Err(); err != nil {
@@ -187,7 +187,7 @@ func discoverCline(ctx context.Context, home, dir string, since time.Time) (stri
 		sid := firstNonEmpty(meta.SessionIDSnake, meta.SessionIDCamel)
 		workDir := firstNonEmpty(meta.Cwd, meta.WorkspaceCamel, meta.WorkspaceSnake)
 		ts := firstTimeJSON(meta.StartedAt, meta.StartedCamel, meta.CreatedSnake, meta.CreatedCamel)
-		if validSessionID(sid) && workDir != "" && sameDirectory(workDir, dir) && sessionEligible(ts, since, latest) {
+		if validSessionID(sid) && workDir != "" && sameDirectory(workDir, dir) && sessionEligible(ts, window, latest) {
 			id, latest = sid, ts
 		}
 		return nil
@@ -195,7 +195,7 @@ func discoverCline(ctx context.Context, home, dir string, since time.Time) (stri
 	return id, err
 }
 
-func discoverClineDB(ctx context.Context, dbPath, dir string, since time.Time) (string, error) {
+func discoverClineDB(ctx context.Context, dbPath, dir string, window DiscoveryWindow) (string, error) {
 	db, err := openReadOnlySQLite(ctx, dbPath)
 	if err != nil {
 		return "", err
@@ -215,14 +215,14 @@ func discoverClineDB(ctx context.Context, dbPath, dir string, since time.Time) (
 		}
 		path := firstNonEmpty(cwd, workspaceRoot)
 		ts := parseTimeString(startedAt)
-		if validSessionID(sid) && path != "" && sameDirectory(path, dir) && sessionEligible(ts, since, latest) {
+		if validSessionID(sid) && path != "" && sameDirectory(path, dir) && sessionEligible(ts, window, latest) {
 			id, latest = sid, ts
 		}
 	}
 	return id, rows.Err()
 }
 
-func discoverQwen(ctx context.Context, home, dir string, since time.Time) (string, error) {
+func discoverQwen(ctx context.Context, home, dir string, window DiscoveryWindow) (string, error) {
 	root := os.Getenv("QWEN_HOME")
 	if root == "" {
 		root = filepath.Join(home, ".qwen")
@@ -261,7 +261,7 @@ func discoverQwen(ctx context.Context, home, dir string, since time.Time) (strin
 			return nil
 		}
 		ts := parseTimeJSON(header.Timestamp)
-		if validSessionID(header.SessionID) && header.Cwd != "" && sameDirectory(header.Cwd, dir) && sessionEligible(ts, since, latest) {
+		if validSessionID(header.SessionID) && header.Cwd != "" && sameDirectory(header.Cwd, dir) && sessionEligible(ts, window, latest) {
 			id, latest = header.SessionID, ts
 		}
 		return nil
@@ -269,7 +269,7 @@ func discoverQwen(ctx context.Context, home, dir string, since time.Time) (strin
 	return id, err
 }
 
-func discoverPi(ctx context.Context, home, dir string, since time.Time) (string, error) {
+func discoverPi(ctx context.Context, home, dir string, window DiscoveryWindow) (string, error) {
 	root := os.Getenv("PI_CODING_AGENT_DIR")
 	if root == "" {
 		root = filepath.Join(home, ".pi", "agent")
@@ -303,7 +303,7 @@ func discoverPi(ctx context.Context, home, dir string, since time.Time) (string,
 			return nil
 		}
 		ts := parseTimeJSON(header.Timestamp)
-		if header.Type == "session" && validSessionID(header.ID) && header.Cwd != "" && sameDirectory(header.Cwd, dir) && sessionEligible(ts, since, latest) {
+		if header.Type == "session" && validSessionID(header.ID) && header.Cwd != "" && sameDirectory(header.Cwd, dir) && sessionEligible(ts, window, latest) {
 			id, latest = header.ID, ts
 		}
 		return nil
@@ -311,7 +311,7 @@ func discoverPi(ctx context.Context, home, dir string, since time.Time) (string,
 	return id, err
 }
 
-func discoverVibe(ctx context.Context, home, dir string, since time.Time) (string, error) {
+func discoverVibe(ctx context.Context, home, dir string, window DiscoveryWindow) (string, error) {
 	root := os.Getenv("VIBE_HOME")
 	if root == "" {
 		root = filepath.Join(home, ".vibe")
@@ -350,7 +350,7 @@ func discoverVibe(ctx context.Context, home, dir string, since time.Time) (strin
 			return nil
 		}
 		ts := parseTimeJSON(meta.StartTime)
-		if validSessionID(meta.SessionID) && meta.Environment.WorkingDirectory != "" && sameDirectory(meta.Environment.WorkingDirectory, dir) && sessionEligible(ts, since, latest) {
+		if validSessionID(meta.SessionID) && meta.Environment.WorkingDirectory != "" && sameDirectory(meta.Environment.WorkingDirectory, dir) && sessionEligible(ts, window, latest) {
 			id, latest = meta.SessionID, ts
 		}
 		return nil
@@ -358,7 +358,7 @@ func discoverVibe(ctx context.Context, home, dir string, since time.Time) (strin
 	return id, err
 }
 
-func discoverGoose(ctx context.Context, cmdName, home, dir string, since time.Time) (string, error) {
+func discoverGoose(ctx context.Context, cmdName, home, dir string, window DiscoveryWindow) (string, error) {
 	cmd := exec.CommandContext(ctx, cmdName, "session", "list", "--format", "json")
 	cmd.Dir = dir
 	cmd.WaitDelay = time.Second
@@ -366,7 +366,7 @@ func discoverGoose(ctx context.Context, cmdName, home, dir string, since time.Ti
 	cmd.Stdout = &out
 	cliErr := cmd.Run()
 	if cliErr == nil {
-		id, parseErr := parseGooseSessionList(out.Bytes(), dir, since)
+		id, parseErr := parseGooseSessionList(out.Bytes(), dir, window)
 		if parseErr == nil {
 			return id, nil
 		}
@@ -375,14 +375,14 @@ func discoverGoose(ctx context.Context, cmdName, home, dir string, since time.Ti
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
-	id, dbErr := discoverGooseDB(ctx, home, dir, since)
+	id, dbErr := discoverGooseDB(ctx, home, dir, window)
 	if dbErr == nil {
 		return id, nil
 	}
 	return "", errors.Join(cliErr, dbErr)
 }
 
-func parseGooseSessionList(data []byte, dir string, since time.Time) (string, error) {
+func parseGooseSessionList(data []byte, dir string, window DiscoveryWindow) (string, error) {
 	type entry struct {
 		ID         string          `json:"id"`
 		WorkingDir string          `json:"working_dir"`
@@ -402,7 +402,7 @@ func parseGooseSessionList(data []byte, dir string, since time.Time) (string, er
 	var latest time.Time
 	for _, e := range entries {
 		ts := parseTimeJSON(e.CreatedAt)
-		if validSessionID(e.ID) && e.WorkingDir != "" && sameDirectory(e.WorkingDir, dir) && sessionEligible(ts, since, latest) {
+		if validSessionID(e.ID) && e.WorkingDir != "" && sameDirectory(e.WorkingDir, dir) && sessionEligible(ts, window, latest) {
 			id, latest = e.ID, ts
 		}
 	}
@@ -431,7 +431,7 @@ func gooseCandidateDBPaths(home string) []string {
 	return paths
 }
 
-func discoverGooseDB(ctx context.Context, home, dir string, since time.Time) (string, error) {
+func discoverGooseDB(ctx context.Context, home, dir string, window DiscoveryWindow) (string, error) {
 	var id string
 	var latest time.Time
 	var firstErr error
@@ -463,7 +463,7 @@ func discoverGooseDB(ctx context.Context, home, dir string, since time.Time) (st
 				break
 			}
 			ts := parseTimeString(createdAt)
-			if validSessionID(sid) && workingDir != "" && sameDirectory(workingDir, dir) && sessionEligible(ts, since, latest) {
+			if validSessionID(sid) && workingDir != "" && sameDirectory(workingDir, dir) && sessionEligible(ts, window, latest) {
 				id, latest = sid, ts
 			}
 		}
@@ -484,7 +484,7 @@ func discoverGooseDB(ctx context.Context, home, dir string, since time.Time) (st
 	return "", os.ErrNotExist
 }
 
-func discoverKiro(ctx context.Context, home, dir string, since time.Time) (string, error) {
+func discoverKiro(ctx context.Context, home, dir string, window DiscoveryWindow) (string, error) {
 	var id string
 	var latest time.Time
 
@@ -520,7 +520,7 @@ func discoverKiro(ctx context.Context, home, dir string, since time.Time) (strin
 		if ts.IsZero() {
 			ts = info.ModTime().UTC()
 		}
-		if validSessionID(sid) && cwd != "" && sameDirectory(cwd, dir) && sessionEligible(ts, since, latest) {
+		if validSessionID(sid) && cwd != "" && sameDirectory(cwd, dir) && sessionEligible(ts, window, latest) {
 			id, latest = sid, ts
 		}
 		return nil
@@ -537,7 +537,7 @@ func discoverKiro(ctx context.Context, home, dir string, since time.Time) (strin
 		if openErr != nil {
 			continue
 		}
-		rows, queryErr := db.QueryContext(ctx, `SELECT key, conversation_id, created_at FROM conversations_v2 WHERE created_at >= ? ORDER BY created_at DESC, conversation_id DESC`, since.Add(-time.Second).UnixMilli())
+		rows, queryErr := db.QueryContext(ctx, `SELECT key, conversation_id, created_at FROM conversations_v2 WHERE created_at >= ? ORDER BY created_at DESC, conversation_id DESC`, window.lowerBound().UnixMilli())
 		if queryErr != nil {
 			_ = db.Close()
 			continue
@@ -549,7 +549,7 @@ func discoverKiro(ctx context.Context, home, dir string, since time.Time) (strin
 				break
 			}
 			ts := time.UnixMilli(createdMs).UTC()
-			if validSessionID(convID) && key != "" && sameDirectory(key, dir) && sessionEligible(ts, since, latest) {
+			if validSessionID(convID) && key != "" && sameDirectory(key, dir) && sessionEligible(ts, window, latest) {
 				id, latest = convID, ts
 			}
 		}
@@ -626,7 +626,7 @@ func kiroCandidateDBPaths(home string) []string {
 	return paths
 }
 
-func discoverDroid(ctx context.Context, home, dir string, since time.Time) (string, error) {
+func discoverDroid(ctx context.Context, home, dir string, window DiscoveryWindow) (string, error) {
 	root := os.Getenv("FACTORY_HOME")
 	if root == "" {
 		root = filepath.Join(home, ".factory")
@@ -669,7 +669,7 @@ func discoverDroid(ctx context.Context, home, dir string, since time.Time) (stri
 		if ts.IsZero() {
 			ts = info.ModTime().UTC()
 		}
-		if header.Type == "session_start" && validSessionID(header.ID) && cwd != "" && sameDirectory(cwd, dir) && sessionEligible(ts, since, latest) {
+		if header.Type == "session_start" && validSessionID(header.ID) && cwd != "" && sameDirectory(cwd, dir) && sessionEligible(ts, window, latest) {
 			id, latest = header.ID, ts
 		}
 		return nil
@@ -677,7 +677,7 @@ func discoverDroid(ctx context.Context, home, dir string, since time.Time) (stri
 	return id, err
 }
 
-func discoverAuggie(ctx context.Context, cmdName, dir string, since time.Time) (string, error) {
+func discoverAuggie(ctx context.Context, cmdName, dir string, window DiscoveryWindow) (string, error) {
 	cmd := exec.CommandContext(ctx, cmdName, "session", "list", "--json")
 	cmd.Dir = dir
 	cmd.WaitDelay = time.Second
@@ -686,10 +686,10 @@ func discoverAuggie(ctx context.Context, cmdName, dir string, since time.Time) (
 	if err := cmd.Run(); err != nil {
 		return "", err
 	}
-	return parseAuggieSessionList(out.Bytes(), dir, since)
+	return parseAuggieSessionList(out.Bytes(), dir, window)
 }
 
-func parseAuggieSessionList(data []byte, dir string, since time.Time) (string, error) {
+func parseAuggieSessionList(data []byte, dir string, window DiscoveryWindow) (string, error) {
 	type entry struct {
 		SessionID string          `json:"sessionId"`
 		ID        string          `json:"id"`
@@ -721,7 +721,7 @@ func parseAuggieSessionList(data []byte, dir string, since time.Time) (string, e
 			continue
 		}
 		ts := firstTimeJSON(e.CreatedAt, e.Created)
-		if sessionEligible(ts, since, latest) {
+		if sessionEligible(ts, window, latest) {
 			id, latest = sid, ts
 		}
 	}

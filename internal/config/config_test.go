@@ -3,6 +3,8 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -24,6 +26,99 @@ func TestLayers(t *testing.T) {
 	}
 	if len(c.Worktree.Copy) != 0 || c.Worktree.Root != filepath.Join(dir, "worktrees") {
 		t.Fatalf("bad worktree defaults: %+v", c.Worktree)
+	}
+}
+
+func TestExternalAgentCatalog(t *testing.T) {
+	dir := t.TempDir()
+	paths := Paths{ConfigFile: filepath.Join(dir, "global.toml"), DataDir: dir}
+	write := func(path, data string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(paths.AgentsFile(), `
+default_agent = "work"
+[agents.work]
+preset = "codex"
+cmd = "catalog-codex"
+[agents.personal]
+preset = "codex"
+`)
+	c, err := Load(paths, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Agents) != 2 || c.DefaultAgent != "work" || c.Agents["work"].Cmd != "catalog-codex" || c.Agents["personal"].Cmd != "codex" {
+		t.Fatalf("unexpected replacement catalog: %+v", c.Agents)
+	}
+	write(paths.ConfigFile, `
+[agents.work]
+cmd = "global-codex"
+input_hints = []
+[agents.wrapper]
+preset = "aider"
+manual_prompt = false
+`)
+	write(filepath.Join(dir, ".maestro.toml"), `
+default_agent = "work"
+[agents.work]
+cmd = "local-codex"
+[agents.local]
+cmd = "local-agent"
+`)
+	c, err = Load(paths, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	work, wrapper, local := c.Agents["work"], c.Agents["wrapper"], c.Agents["local"]
+	if len(c.Agents) != 4 || work.Preset != "codex" || work.Cmd != "local-codex" || len(work.Resume) != 3 ||
+		work.InputHints == nil || len(work.InputHints) != 0 || wrapper.ManualPrompt || !wrapper.GenerateSessionID ||
+		local.Preset != "" || local.Cmd != "local-agent" {
+		t.Fatalf("unexpected layered catalog: %+v", c.Agents)
+	}
+}
+
+func TestExportedAgentCatalogMatchesDefaults(t *testing.T) {
+	dir := t.TempDir()
+	paths := Paths{ConfigFile: filepath.Join(dir, "config.toml"), DataDir: dir}
+	builtin, err := Load(paths, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.AgentsFile(), []byte(DefaultAgentCatalog()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	external, err := Load(paths, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(builtin.Agents) != 20 || !reflect.DeepEqual(builtin, external) {
+		t.Fatalf("exported catalog differs from defaults: %+v", external.Agents)
+	}
+}
+
+func TestInvalidExternalAgentCatalog(t *testing.T) {
+	for _, tc := range []struct{ name, data, want string }{
+		{"syntax", "[agents.", "agents.toml"},
+		{"root setting", "editor = 'vim'", "unknown setting"},
+		{"missing default", "[agents.other]\ncmd = 'other'", `default_agent "codex" is not configured`},
+		{"unknown preset", "[agents.codex]\npreset = 'missing'", `unknown preset "missing"`},
+		{"unknown field", "[agents.codex]\ncmd = 'codex'\nunknown = true", "strict mode"},
+		{"invalid template", "[agents.codex]\npreset = 'codex'\nnew = ['{{']", "template:"},
+		{"conflicting session settings", "[agents.codex]\npreset = 'cursor-agent'\ngenerate_session_id = true", "cannot be combined"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			paths := Paths{ConfigFile: filepath.Join(dir, "config.toml"), DataDir: dir}
+			if err := os.WriteFile(paths.AgentsFile(), []byte(tc.data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Load(paths, ""); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, err)
+			}
+		})
 	}
 }
 

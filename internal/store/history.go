@@ -43,11 +43,16 @@ type History struct {
 func (s *Store) LatestAgentSession(ctx context.Context, taskID int64, agent string) (Session, error) {
 	var x Session
 	var ts int64
-	err := s.db.QueryRowContext(ctx, `SELECT id, COALESCE(native_id,''), started_at, agent FROM agent_sessions WHERE task_id=? AND agent=? ORDER BY id DESC LIMIT 1`, taskID, agent).Scan(&x.ID, &x.NativeID, &ts, &x.Agent)
+	var ended sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `SELECT id, COALESCE(native_id,''), started_at, ended_at, agent FROM agent_sessions WHERE task_id=? AND agent=? ORDER BY id DESC LIMIT 1`, taskID, agent).Scan(&x.ID, &x.NativeID, &ts, &ended, &x.Agent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return x, nil
 	}
 	x.StartedAt = time.UnixMilli(ts)
+	if ended.Valid {
+		at := time.UnixMilli(ended.Int64)
+		x.EndedAt = &at
+	}
 	return x, err
 }
 

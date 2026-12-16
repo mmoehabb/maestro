@@ -215,7 +215,8 @@ func TestDirectoryWorkspaceConcurrentHandoffs(t *testing.T) {
 	}
 	s.Config.Agents["fake"] = preset
 	s.Config.Agents["codex"] = config.Agent{
-		Cmd: exe, New: []string{"-test.run=TestAgentProcess", "--", "new", "discovery", "{{.Prompt}}"},
+		Preset: "codex",
+		Cmd:    exe, New: []string{"-test.run=TestAgentProcess", "--", "new", "discovery", "{{.Prompt}}"},
 	}
 	s.Config.Activity.IdleAfter = "80ms"
 	var tasks []store.Task

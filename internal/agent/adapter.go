@@ -33,8 +33,10 @@ type Adapter interface {
 	Detect() (string, error)
 	Command(context.Context, LaunchSpec) (*exec.Cmd, error)
 	CreateSession(context.Context, string) (string, error)
-	DiscoverSession(context.Context, string, time.Time) (string, error)
+	DiscoverSession(context.Context, string, DiscoveryWindow) (string, error)
 	Hints() []string
+	UsesNativePrompts() bool
+	HasNativeTranscript() bool
 	InputPrompt(string) bool
 	InputNotification(string) bool
 	InputSubmission(string, string) bool
@@ -51,3 +53,12 @@ func (r Registry) Get(name string) (Adapter, error) {
 }
 
 type nativeAdapter struct{ Generic }
+
+func (a nativeAdapter) HasNativeTranscript() bool {
+	switch a.Config.Preset {
+	case "codex", "agy", "opencode":
+		return true
+	default:
+		return false
+	}
+}

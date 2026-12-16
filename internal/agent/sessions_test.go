@@ -29,13 +29,23 @@ func TestCodexSessionDiscoveryMatchesWorktree(t *testing.T) {
 	write("old", "old-id", worktree, now.Add(-time.Hour))
 	write("wanted", "wanted-id", worktree, now)
 	write("other", "other-id", other, now.Add(time.Minute))
-	id, err := discoverCodex(context.Background(), root, worktree, now.Add(-time.Second))
+	id, err := discoverCodex(context.Background(), root, worktree, DiscoveryWindow{Start: now.Add(-time.Second)})
 	if err != nil || id != "wanted-id" {
 		t.Fatalf("got %q, %v", id, err)
 	}
+	write("previous-alias", "previous-alias-id", worktree, now.Add(-time.Millisecond))
+	write("later-alias", "later-alias-id", worktree, now.Add(time.Second))
+	window := DiscoveryWindow{Start: now, Before: now.Add(time.Second), StrictStart: true}
+	if id, err := discoverCodex(context.Background(), root, worktree, window); err != nil || id != "wanted-id" {
+		t.Fatalf("bounded discovery got %q, %v", id, err)
+	}
+	window.Before = now
+	if id, err := discoverCodex(context.Background(), root, worktree, window); err != nil || id != "" {
+		t.Fatalf("empty window got %q, %v", id, err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := discoverCodex(ctx, root, worktree, now); err == nil {
+	if _, err := discoverCodex(ctx, root, worktree, DiscoveryWindow{Start: now}); err == nil {
 		t.Fatal("discovery ignored cancellation")
 	}
 }
@@ -63,15 +73,15 @@ func TestKimiSessionDiscoveryMatchesWorktree(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if id, err := discoverKimi(context.Background(), root, worktree, now.Add(-time.Second)); err != nil || id != "wanted" {
+	if id, err := discoverKimi(context.Background(), root, worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "wanted" {
 		t.Fatalf("got %q, %v", id, err)
 	}
-	if id, err := discoverKimi(context.Background(), root, worktree, now.Add(time.Hour)); err != nil || id != "" {
+	if id, err := discoverKimi(context.Background(), root, worktree, DiscoveryWindow{Start: now.Add(time.Hour)}); err != nil || id != "" {
 		t.Fatalf("stale session accepted: %q, %v", id, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := discoverKimi(ctx, root, worktree, now); err == nil {
+	if _, err := discoverKimi(ctx, root, worktree, DiscoveryWindow{Start: now}); err == nil {
 		t.Fatal("discovery ignored cancellation")
 	}
 }
@@ -120,22 +130,22 @@ func TestCreateSession(t *testing.T) {
 func TestGenericSessionFile(t *testing.T) {
 	dir := t.TempDir()
 	g := Generic{Name: "custom", Config: config.Agent{SessionFile: "session-id"}}
-	if id, err := g.DiscoverSession(context.Background(), dir, time.Time{}); err != nil || id != "" {
+	if id, err := g.DiscoverSession(context.Background(), dir, DiscoveryWindow{Start: time.Time{}}); err != nil || id != "" {
 		t.Fatal(id, err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "session-id"), []byte("native-123\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if id, err := g.DiscoverSession(context.Background(), dir, time.Time{}); err != nil || id != "native-123" {
+	if id, err := g.DiscoverSession(context.Background(), dir, DiscoveryWindow{Start: time.Time{}}); err != nil || id != "native-123" {
 		t.Fatal(id, err)
 	}
-	if id, err := g.DiscoverSession(context.Background(), dir, time.Now().Add(time.Minute)); err != nil || id != "" {
+	if id, err := g.DiscoverSession(context.Background(), dir, DiscoveryWindow{Start: time.Now().Add(time.Minute)}); err != nil || id != "" {
 		t.Fatal("stale ID accepted", id, err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "session-id"), []byte("two\nlines"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := g.DiscoverSession(context.Background(), dir, time.Time{}); err == nil {
+	if _, err := g.DiscoverSession(context.Background(), dir, DiscoveryWindow{Start: time.Time{}}); err == nil {
 		t.Fatal("invalid session ID accepted")
 	}
 }
@@ -163,14 +173,14 @@ func TestAgyDiscoveryWithMalformedConversation(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(logs, "transcript.jsonl"), []byte(transcript), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a := Generic{Name: "agy"}
-	if id, err := a.DiscoverSession(context.Background(), dir, now); err != nil || id != "saved-id" {
+	a := Generic{Name: "work-agy", Config: config.Agent{Preset: "agy"}}
+	if id, err := a.DiscoverSession(context.Background(), dir, DiscoveryWindow{Start: now}); err != nil || id != "saved-id" {
 		t.Fatal(id, err)
 	}
-	if id, err := a.DiscoverSession(context.Background(), dir, now.Add(time.Hour)); err != nil || id != "" {
+	if id, err := a.DiscoverSession(context.Background(), dir, DiscoveryWindow{Start: now.Add(time.Hour)}); err != nil || id != "" {
 		t.Fatal("accepted stale identity", id, err)
 	}
-	if id, err := a.DiscoverSession(context.Background(), t.TempDir(), now); err != nil || id != "" {
+	if id, err := a.DiscoverSession(context.Background(), t.TempDir(), DiscoveryWindow{Start: now}); err != nil || id != "" {
 		t.Fatal("accepted other workspace", id, err)
 	}
 }

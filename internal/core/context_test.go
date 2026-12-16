@@ -160,7 +160,7 @@ func TestContextAgentProcess(t *testing.T) {
 }
 
 func TestNativeApprovalPromptInteractionAndRecovery(t *testing.T) {
-	s, r, task := contextRuntime(t)
+	s, r, task := contextRuntimeForAgent(t, "work-codex")
 	p, err := r.Start(task, 40, 24, false)
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +180,7 @@ func TestNativeApprovalPromptInteractionAndRecovery(t *testing.T) {
 		t.Fatal("menu repaint duplicated the transition", got)
 	}
 	// A native transcript failure and recovery must not dismiss the screen.
-	session, err := s.Store.LatestAgentSession(context.Background(), task.ID, "codex")
+	session, err := s.Store.LatestAgentSession(context.Background(), task.ID, "work-codex")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,93 @@ waitFailure:
 	awaitPane(t, p, term.Done, "complete")
 }
 
+func TestAliasResumeRejectsNativeSessionFromLaterLaunch(t *testing.T) {
+	s, r, task := contextRuntimeForAgent(t, "work-codex")
+	ctx := contextTestContext(t)
+	workConfig := s.Config.Agents[task.Agent]
+	workConfig.GenerateSessionID = false
+	s.Config.Agents[task.Agent] = workConfig
+	s.Config.Agents["personal-codex"] = workConfig
+
+	started := time.Now().Add(-time.Minute)
+	work, err := s.Store.StartSession(ctx, task, "", started)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Starting another launch also closes an unfinished launch in the store.
+	personalTask := task
+	personalTask.Agent = "personal-codex"
+	personalStarted := started.Add(10 * time.Second)
+	if _, err := s.Store.StartSession(ctx, personalTask, "personal-id", personalStarted); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(os.Getenv("CODEX_HOME"), "sessions")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	record := fmt.Sprintf(`{"type":"session_meta","payload":{"id":"personal-id","cwd":%q,"timestamp":%q}}`,
+		task.Worktree, personalStarted.Add(time.Second).Format(time.RFC3339Nano))
+	if err := os.WriteFile(filepath.Join(root, "rollout-personal-id.jsonl"), []byte(record+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Start(task, 80, 24, false); !errors.Is(err, core.ErrFreshStartRequired) {
+		t.Fatalf("resume should require a fresh launch, got %v", err)
+	}
+	saved, err := s.Store.LatestAgentSession(ctx, task.ID, task.Agent)
+	if err != nil || saved.ID != work.ID || saved.NativeID != "" {
+		t.Fatalf("launch should remain unbound: %+v, %v", saved, err)
+	}
+}
+
+func TestAgentAliasesKeepSeparateSessions(t *testing.T) {
+	s, r, task := contextRuntimeForAgent(t, "work-codex")
+	s.Config.Agents["personal-codex"] = s.Config.Agents["work-codex"]
+	ctx := contextTestContext(t)
+	started, err := r.Start(task, 80, 24, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	awaitPane(t, started, term.Done, "ready codex new")
+	work, err := s.Store.LatestAgentSession(ctx, task.ID, "work-codex")
+	if err != nil || work.NativeID == "" {
+		t.Fatalf("work session: %+v, %v", work, err)
+	}
+	personalPane, err := r.SwitchForce(ctx, task, "personal-codex", 80, 24, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	awaitPane(t, personalPane, term.Done, "ready codex new")
+	personal, err := s.Store.LatestAgentSession(ctx, task.ID, "personal-codex")
+	if err != nil || personal.NativeID == "" || personal.NativeID == work.NativeID {
+		t.Fatalf("personal session: %+v, %v", personal, err)
+	}
+	resumed, err := r.SwitchForce(ctx, task, "work-codex", 80, 24, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	awaitPane(t, resumed, term.Done, "ready codex resume")
+	latest, err := s.Store.LatestAgentSession(ctx, task.ID, "work-codex")
+	if err != nil || latest.NativeID != work.NativeID {
+		t.Fatalf("resumed session: %+v, %v", latest, err)
+	}
+
+	r.Stop(task.ID)
+	delete(s.Config.Agents, "work-codex")
+	if _, err := r.Start(task, 80, 24, false); err == nil || !strings.Contains(err.Error(), "agent is no longer configured: work-codex") {
+		t.Fatalf("start with removed agent: %v", err)
+	}
+	history, err := s.History(ctx, task.Slug)
+	if err != nil || len(history.Sessions) != 3 {
+		t.Fatalf("history after removing the agent: %+v, %v", history, err)
+	}
+}
+
 func contextRuntime(t *testing.T) (*core.TaskService, *core.Runtime, store.Task) {
+	t.Helper()
+	return contextRuntimeForAgent(t, "codex")
+}
+
+func contextRuntimeForAgent(t *testing.T, agentName string) (*core.TaskService, *core.Runtime, store.Task) {
 	t.Helper()
 	t.Setenv("MAESTRO_CONTEXT_HELPER", "1")
 	configureFakeAgentRace(t)
@@ -240,10 +326,11 @@ func contextRuntime(t *testing.T) (*core.TaskService, *core.Runtime, store.Task)
 	}
 	t.Cleanup(func() { _ = s.Store.Close() })
 	for _, name := range []string{"codex", "agy"} {
-		s.Config.Agents[name] = config.Agent{Cmd: exe, GenerateSessionID: true, New: []string{"-test.run=^TestContextAgentProcess$", "--", name, "new", "{{.SessionID}}", "{{.Prompt}}"}, Resume: []string{"-test.run=^TestContextAgentProcess$", "--", name, "resume", "{{.SessionID}}", "{{.Prompt}}"}}
+		s.Config.Agents[name] = config.Agent{Preset: name, Cmd: exe, GenerateSessionID: true, New: []string{"-test.run=^TestContextAgentProcess$", "--", name, "new", "{{.SessionID}}", "{{.Prompt}}"}, Resume: []string{"-test.run=^TestContextAgentProcess$", "--", name, "resume", "{{.SessionID}}", "{{.Prompt}}"}}
 	}
+	s.Config.Agents[agentName] = s.Config.Agents["codex"]
 	s.Config.Activity.IdleAfter = "100ms"
-	task, err := s.Create(context.Background(), core.NewTask{Title: "Login fix", Agent: "codex", Prompt: "Fix authentication"})
+	task, err := s.Create(context.Background(), core.NewTask{Title: "Login fix", Agent: agentName, Prompt: "Fix authentication"})
 	if err != nil {
 		t.Fatal(err)
 	}

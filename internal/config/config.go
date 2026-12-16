@@ -17,6 +17,7 @@ import (
 var defaults []byte
 
 type Agent struct {
+	Preset            string   `toml:"preset,omitempty"`
 	Cmd               string   `toml:"cmd"`
 	New               []string `toml:"new"`
 	Resume            []string `toml:"resume"`
@@ -79,6 +80,10 @@ func Load(paths Paths, repo string) (Config, error) {
 	if err := toml.Unmarshal(defaults, &values); err != nil {
 		return Config{}, err
 	}
+	presets, err := loadAgentCatalog(values, paths.AgentsFile())
+	if err != nil {
+		return Config{}, err
+	}
 	files := []string{paths.ConfigFile}
 	if repo != "" {
 		files = append(files, filepath.Join(repo, ".maestro.toml"))
@@ -96,6 +101,9 @@ func Load(paths Paths, repo string) (Config, error) {
 			return Config{}, fmt.Errorf("config %s: %w", path, err)
 		}
 		merge(values, overlay)
+	}
+	if err := resolveAgentPresets(values, presets); err != nil {
+		return Config{}, err
 	}
 	b, err := toml.Marshal(values)
 	if err != nil {

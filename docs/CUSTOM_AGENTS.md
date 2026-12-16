@@ -1,10 +1,42 @@
 # Configure a custom agent
 
-Maestro launches any interactive CLI configured under `[agents.<name>]`. No Go
-adapter is required. Install and authenticate the agent first, then add its
-configuration to your global `maestro config path` file or the repository's
-`.maestro.toml`. Repository tables override individual global/default fields.
-Run `maestro doctor` to check executable discovery.
+Maestro launches interactive CLIs configured under `[agents.<name>]`. Install
+and authenticate the agent first, then run `maestro doctor` to check executable
+discovery.
+
+## Manage the global catalog
+
+Run `maestro config path --agents` to find `agents.toml` in your global
+configuration directory. Run `maestro config agents --defaults` to print an
+editable copy of the shipped catalog. When present, `agents.toml` supplies the
+base agent list. Set `default_agent` to a name in the resulting list if you
+omit `codex`. When the file is absent, Maestro starts with the shipped list.
+
+Global `config.toml` and then the repository's `.maestro.toml` can add agents
+or override fields in the base list. For an additive change that keeps the
+shipped list, add an agent table to one of those files and leave
+`agents.toml` absent. Run `maestro config` to see the effective settings.
+Restart Maestro, including any running daemon, after editing the catalog.
+
+## Reuse a shipped preset
+
+```toml
+default_agent = "work-codex"
+
+[agents.work-codex]
+preset = "codex"
+cmd = "/path/to/codex-wrapper"
+
+[agents.personal-codex]
+preset = "codex"
+```
+
+This catalog defines two agent names with separate Maestro session histories.
+Both inherit Codex's launch arguments, session discovery, native transcript
+import, and prompt detection. Explicit fields override the inherited values.
+For example, `input_hints = []` disables the preset's prompt detection. A
+shipped preset can be referenced even when its name is absent from the catalog.
+An agent configured without a preset uses the generic integration.
 
 ## Commands and arguments
 
@@ -43,7 +75,7 @@ A resumable agent needs one of these mechanisms:
 | `generate_session_id = true` | The CLI accepts a Maestro-generated UUID for a new session. |
 | `session_file = ".maestro/session-id"` | The CLI or a wrapper writes its native session ID into a worktree-relative file. |
 | `session_create = ["create-chat"]` | A separate command allocates a session and writes one ID to stdout. |
-| Built-in agent preset | Maestro already knows how to discover that agent's native identity. |
+| `preset` with native session discovery | The chosen preset knows how to discover the CLI's native identity. |
 
 `session_create` is literal argv passed to `cmd` before the first launch. It
 requires `resume` and cannot be combined with either other identity setting.
@@ -74,9 +106,8 @@ bypass this requirement. Pending handoffs survive startup failures.
 
 ## History and activity limits
 
-Custom agents use saved terminal history and the quiet timer; they do not gain
-native transcript parsing from TOML configuration. Terminal notifications can
-also mark a turn complete, while `input_hints` recognize approval/question text.
+Generic agents use saved terminal history and the quiet timer. Terminal
+notifications can also mark a turn complete, while `input_hints` recognize approval/question text.
 These signals are heuristics: a quiet tool can still be running. Codex, agy, and
 OpenCode have native adapters with stronger turn signals and structured history.
 

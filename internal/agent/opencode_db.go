@@ -47,23 +47,24 @@ func openCodeDB(ctx context.Context) (*sql.DB, error) {
 	return db, nil
 }
 
-func discoverOpenCodeDB(ctx context.Context, dir string, since time.Time) (string, error) {
+func discoverOpenCodeDB(ctx context.Context, dir string, window DiscoveryWindow) (string, error) {
 	db, err := openCodeDB(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer db.Close()
-	rows, err := db.QueryContext(ctx, `SELECT id,directory FROM session WHERE parent_id IS NULL AND time_created>=? ORDER BY time_created DESC,id DESC`, since.Add(-time.Second).UnixMilli())
+	rows, err := db.QueryContext(ctx, `SELECT id,directory,time_created FROM session WHERE parent_id IS NULL AND time_created>=? ORDER BY time_created DESC,id DESC`, window.lowerBound().UnixMilli())
 	if err != nil {
 		return "", err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id, path string
-		if err = rows.Scan(&id, &path); err != nil {
+		var created int64
+		if err = rows.Scan(&id, &path, &created); err != nil {
 			return "", err
 		}
-		if sameDirectory(path, dir) {
+		if sameDirectory(path, dir) && window.contains(time.UnixMilli(created)) {
 			return id, nil
 		}
 	}

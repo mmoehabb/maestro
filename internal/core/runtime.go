@@ -149,6 +149,16 @@ func (r *Runtime) adapter(name string) (agent.Adapter, error) {
 	return (agent.Registry{Agents: r.Service.Config.Agents}).Get(name)
 }
 
+func discoveryWindow(session store.Session) agent.DiscoveryWindow {
+	// A previous launch may belong to a different alias using the same
+	// native metadata, so the usual early timestamp tolerance is unsafe.
+	window := agent.DiscoveryWindow{Start: session.StartedAt, StrictStart: true}
+	if session.EndedAt != nil {
+		window.Before = *session.EndedAt
+	}
+	return window
+}
+
 func (r *Runtime) resume(ctx context.Context, task store.Task, a agent.Adapter, fresh bool) (store.Session, string, error) {
 	previous, err := r.Service.Store.LatestAgentSession(ctx, task.ID, task.Agent)
 	if err != nil {
@@ -159,7 +169,7 @@ func (r *Runtime) resume(ctx context.Context, task store.Task, a agent.Adapter, 
 	}
 	id := previous.NativeID
 	if !r.Service.NoWorktree && previous.ID != 0 && id == "" && len(r.Service.Config.Agents[task.Agent].Resume) > 0 {
-		id, err = a.DiscoverSession(ctx, task.Worktree, previous.StartedAt)
+		id, err = a.DiscoverSession(ctx, task.Worktree, discoveryWindow(previous))
 		if err != nil {
 			return previous, "", fmt.Errorf("discover saved session: %w", err)
 		}
@@ -219,7 +229,7 @@ func (r *Runtime) start(operation context.Context, task store.Task, cols, rows i
 	if fresh {
 		ignoreID = previous.NativeID
 		if ignoreID == "" && !r.Service.NoWorktree {
-			ignoreID, _ = a.DiscoverSession(ctx, task.Worktree, previous.StartedAt)
+			ignoreID, _ = a.DiscoverSession(ctx, task.Worktree, discoveryWindow(previous))
 		}
 	}
 	isNew := nativeID == ""
@@ -283,7 +293,7 @@ func (r *Runtime) start(operation context.Context, task store.Task, cols, rows i
 	idle, _ := time.ParseDuration(r.Service.Config.Activity.IdleAfter)
 	started := time.Now()
 	var prompts term.PromptDetector
-	if a.ID() == "codex" && r.Service.Config.Agents[task.Agent].InputHints == nil {
+	if a.UsesNativePrompts() {
 		prompts = term.PromptDetector{Screen: a.InputPrompt, Notification: a.InputNotification, Submission: a.InputSubmission}
 	}
 	pane, err := term.Start(cmd, cols, rows, idle, a.Hints(), prompts)
@@ -536,7 +546,7 @@ func (r *Runtime) watch(entry *running, a agent.Adapter) {
 	last := term.Starting
 	lastDiscovery := time.Time{}
 	lastWarning := ""
-	nativeTurns := a.ID() == "codex" || a.ID() == "agy" || a.ID() == "opencode"
+	nativeTurns := a.HasNativeTranscript()
 	if r.Service.NoWorktree && entry.session.NativeID == "" {
 		nativeTurns = false
 	}
@@ -580,7 +590,7 @@ func (r *Runtime) watch(entry *running, a agent.Adapter) {
 		}
 		c, stop := context.WithTimeout(ctx, 2*time.Second)
 		defer stop()
-		id, err := a.DiscoverSession(c, entry.task.Worktree, entry.session.StartedAt)
+		id, err := a.DiscoverSession(c, entry.task.Worktree, discoveryWindow(entry.session))
 		if err != nil {
 			warn(fmt.Errorf("session discovery: %w", err))
 			return
@@ -634,7 +644,7 @@ func (r *Runtime) watch(entry *running, a agent.Adapter) {
 		if u.Err != nil {
 			recovering = true
 			entry.pane.NativeEvent("unavailable")
-			if !errors.Is(u.Err, agent.ErrUnsupported) || a.ID() == "codex" || a.ID() == "agy" || a.ID() == "opencode" {
+			if !errors.Is(u.Err, agent.ErrUnsupported) || a.HasNativeTranscript() {
 				warn(fmt.Errorf("native transcript unavailable; using terminal fallback: %w", u.Err))
 			}
 			return

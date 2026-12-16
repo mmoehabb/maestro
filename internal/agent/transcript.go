@@ -26,7 +26,7 @@ func (a nativeAdapter) Read(ctx context.Context, id, dir string) (Transcript, er
 	if err != nil {
 		return Transcript{}, err
 	}
-	switch a.Name {
+	switch a.Config.Preset {
 	case "codex":
 		root := os.Getenv("CODEX_HOME")
 		if root == "" {

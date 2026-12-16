@@ -39,6 +39,7 @@ func startProcess(cmd *exec.Cmd, cols, rows int) (xpty.Pty, io.ReadWriteCloser, 
 
 // Process exposes a child PTY for clients that perform terminal emulation.
 type Process struct {
+	pid       int
 	pty       xpty.Pty
 	transport io.ReadWriteCloser
 	kill      func()
@@ -53,7 +54,7 @@ func StartProcess(cmd *exec.Cmd, cols, rows int) (*Process, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Process{pty: pt, transport: transport, kill: shellCleanup(cmd.Process.Pid, kill), done: make(chan struct{}), exitCode: -1}
+	p := &Process{pid: cmd.Process.Pid, pty: pt, transport: transport, kill: shellCleanup(cmd.Process.Pid, kill), done: make(chan struct{}), exitCode: -1}
 	go func() {
 		_ = xpty.WaitProcess(context.Background(), cmd)
 		if cmd.ProcessState != nil {

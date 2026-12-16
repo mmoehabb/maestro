@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -25,6 +26,7 @@ const (
 	terminalPingInterval = 15 * time.Second
 	terminalReadTimeout  = 45 * time.Second
 	terminalWriteTimeout = 5 * time.Second
+	terminalOutputWindow = 16
 )
 
 var terminalUpgrader = websocket.Upgrader{CheckOrigin: terminalOrigin}
@@ -144,7 +146,9 @@ func (s *Server) terminalStream(w http.ResponseWriter, r *http.Request) {
 	var workers sync.WaitGroup
 	input := make(chan []byte, 16)
 	// Each slot represents one frame awaiting xterm write completion (512 KiB total).
-	pending := make(chan struct{}, 16)
+	pending := make(chan struct{}, terminalOutputWindow)
+	outputCtx, stopOutput := context.WithCancel(ctx)
+	defer stopOutput()
 	outputDone := make(chan struct{})
 	workers.Go(func() { readTerminalInput(conn, process, input, pending); cancel() })
 	workers.Go(func() { writeTerminalInput(ctx, process, input) })
@@ -154,9 +158,7 @@ func (s *Server) terminalStream(w http.ResponseWriter, r *http.Request) {
 		for {
 			n, err := process.Read(buf)
 			if n > 0 {
-				select {
-				case pending <- struct{}{}:
-				case <-ctx.Done():
+				if !reserveTerminalOutput(outputCtx, process, pending) {
 					return
 				}
 				_ = conn.SetWriteDeadline(time.Now().Add(terminalWriteTimeout))
@@ -179,6 +181,9 @@ func (s *Server) terminalStream(w http.ResponseWriter, r *http.Request) {
 		case <-time.After(200 * time.Millisecond):
 		case <-ctx.Done():
 		}
+		// Closing the PTY unblocks Read, but not a writer waiting for an
+		// acknowledgement. Release both before waiting to send the exit event.
+		stopOutput()
 		process.Close()
 		<-outputDone
 		if ctx.Err() == nil {
@@ -192,6 +197,30 @@ func (s *Server) terminalStream(w http.ResponseWriter, r *http.Request) {
 	_ = conn.Close()
 	workers.Wait()
 	process.Wait()
+}
+
+func reserveTerminalOutput(ctx context.Context, process *term.Process, pending chan<- struct{}) bool {
+	var checkExit <-chan time.Time
+	if runtime.GOOS == "darwin" && len(pending) == cap(pending) {
+		ticker := time.NewTicker(100 * time.Millisecond)
+		defer ticker.Stop()
+		checkExit = ticker.C
+	}
+	for {
+		select {
+		case pending <- struct{}{}:
+			return true
+		case <-ctx.Done():
+			return false
+		case <-checkExit:
+			if process.Exiting() {
+				// A full window prevents macOS from making the shell waitable.
+				// Drain the remaining PTY output so we can send its exit status.
+				_, _ = io.Copy(io.Discard, process)
+				return false
+			}
+		}
+	}
 }
 
 func (s *Server) watchTerminal(ctx context.Context, cancel context.CancelFunc, r *http.Request, conn *websocket.Conn, signedOut <-chan struct{}) {

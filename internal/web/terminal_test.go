@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -15,6 +17,39 @@ import (
 )
 
 const hostStreamPath = "/api/terminal/stream?cols=80&rows=24"
+
+func TestTerminalOutputProducer(t *testing.T) {
+	exitFile := os.Getenv("MAESTRO_TEST_TERMINAL_EXIT")
+	if exitFile == "" {
+		return
+	}
+	if runtime.GOOS == "darwin" {
+		// Give the session a controlling-terminal reference so the kernel
+		// waits for unread PTY output during process exit.
+		tty, err := os.Open("/dev/tty")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tty.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	go func() {
+		data := []byte(strings.Repeat("output\n", 4096))
+		for {
+			if _, err := os.Stdout.Write(data); err != nil {
+				return
+			}
+		}
+	}()
+	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); {
+		if _, err := os.Stat(exitFile); err == nil {
+			os.Exit(7)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	os.Exit(1)
+}
 
 func TestHostTerminalAccess(t *testing.T) {
 	for _, tc := range []struct {
@@ -114,10 +149,13 @@ func TestHostTerminalShell(t *testing.T) {
 	for {
 		kind, data, err := ws.ReadMessage()
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("waiting for shell exit after output %q: %v", output.String(), err)
 		}
 		if kind == websocket.BinaryMessage {
 			output.Write(data)
+			if err := ws.WriteJSON(clientMessage{Type: "ack"}); err != nil {
+				t.Fatalf("acknowledge shell output: %v", err)
+			}
 			continue
 		}
 		var event terminalEvent
@@ -133,11 +171,18 @@ func TestHostTerminalShell(t *testing.T) {
 	}
 
 	if runtime.GOOS != "windows" {
-		flood := dial()
-		if err := flood.WriteMessage(websocket.BinaryMessage, []byte("yes output | head -c 1048576; exit\r")); err != nil {
+		exe, err := os.Executable()
+		if err != nil {
 			t.Fatal(err)
 		}
-		for range 16 {
+		exitFile := filepath.Join(t.TempDir(), "exit")
+		t.Setenv("MAESTRO_TEST_TERMINAL_EXE", exe)
+		t.Setenv("MAESTRO_TEST_TERMINAL_EXIT", exitFile)
+		flood := dial()
+		if err := flood.WriteMessage(websocket.BinaryMessage, []byte("exec \"$MAESTRO_TEST_TERMINAL_EXE\" -test.run '^TestTerminalOutputProducer$'\r")); err != nil {
+			t.Fatal(err)
+		}
+		for range terminalOutputWindow {
 			if kind, _, err := flood.ReadMessage(); err != nil || kind != websocket.BinaryMessage {
 				t.Fatalf("output window: %v", err)
 			}
@@ -154,6 +199,14 @@ func TestHostTerminalShell(t *testing.T) {
 		}
 		if err := <-next; err != nil {
 			t.Fatal(err)
+		}
+		// The producer exits independently of PTY input and output.
+		if err := os.WriteFile(exitFile, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var event terminalEvent
+		if err := flood.ReadJSON(&event); err != nil || event.Type != "exit" || event.ExitCode == nil || *event.ExitCode != 7 {
+			t.Fatalf("exit with a full output window: %+v, %v", event, err)
 		}
 		_ = flood.Close()
 	}

@@ -42,6 +42,10 @@
       <header id="topbar">
         <button id="menuBtn" class="icon-btn" aria-label="Toggle sidebar"></button>
         <span id="crumb" class="crumb">Maestro</span>
+        <div id="sessionViewModes" role="group" aria-label="Session view" hidden>
+          <button id="listModeBtn" type="button" aria-pressed="true">List</button>
+          <button id="boardModeBtn" type="button" aria-pressed="false">Board</button>
+        </div>
         <button id="showHostTerminal" class="ghost" type="button" aria-controls="hostPanel" aria-expanded="false" hidden>Terminal</button>
       </header>
       <section id="loginView" class="view hidden">
@@ -69,9 +73,20 @@
           <h2>No session open</h2>
           <p class="muted">Pick a session from the sidebar or create a new one.</p>
         </div>
+        <section id="boardView" aria-labelledby="boardTitle" hidden>
+          <header class="board-header">
+            <div>
+              <h1 id="boardTitle">Session board</h1>
+              <p id="boardScope"></p>
+            </div>
+            <button id="boardNewSession" class="primary" type="button">New session</button>
+          </header>
+          <div id="boardLanes" role="region" aria-label="Session lanes" tabindex="0"></div>
+        </section>
         <div id="detailView" class="detail hidden">
           <div id="statusRow">
             <button id="backBtn" class="icon-btn" aria-label="Toggle sessions"></button>
+            <button id="returnBoardBtn" class="icon-btn" type="button" aria-label="Open session board"></button>
             <span id="taskTitle" class="title"></span>
             <div id="taskBadges" class="badges"></div>
             <div id="taskActions" class="actions"></div>

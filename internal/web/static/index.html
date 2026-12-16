@@ -42,6 +42,7 @@
       <header id="topbar">
         <button id="menuBtn" class="icon-btn" aria-label="Toggle sidebar"></button>
         <span id="crumb" class="crumb">Maestro</span>
+        <button id="showHostTerminal" class="ghost" type="button" aria-controls="hostPanel" aria-expanded="false" hidden>Terminal</button>
       </header>
       <section id="loginView" class="view hidden">
         <form id="loginForm" class="login-card">
@@ -75,6 +76,7 @@
             <div id="taskBadges" class="badges"></div>
             <div id="taskActions" class="actions"></div>
             <button id="showDiff" class="ghost">Diff</button>
+            <button id="showHostTerminalInSession" class="icon-btn" type="button" aria-label="Host terminal" aria-controls="hostPanel" aria-expanded="false" hidden></button>
             <button id="fullscreenBtn" class="icon-btn" aria-label="Full screen" title="Full screen">&#9974;</button>
             <div id="actionsWrap" class="actions-wrap">
               <button id="actionsBtn" class="icon-btn" aria-label="Actions" aria-haspopup="menu" aria-expanded="false">&#8943;</button>
@@ -92,6 +94,23 @@
             </div>
             <div id="touchKeys"></div>
           </div>
+        </div>
+      </section>
+      <section id="hostPanel" aria-labelledby="hostPanelTitle" hidden inert>
+        <div class="host-panel-body">
+          <header class="host-panel-bar">
+            <div class="host-panel-heading">
+              <strong id="hostPanelTitle">Host terminal</strong>
+              <span id="hostTerminalStatus" role="status"></span>
+            </div>
+            <div class="host-panel-actions">
+              <button id="startHostTerminal" class="small-btn ghost" type="button" hidden>Start new shell</button>
+              <button id="endHostTerminal" class="icon-btn" type="button" aria-label="End shell" hidden></button>
+              <button id="expandHostTerminal" class="icon-btn" type="button" aria-label="Expand terminal" aria-pressed="false"></button>
+              <button id="hideHostTerminal" class="icon-btn" type="button" aria-label="Collapse terminal"></button>
+            </div>
+          </header>
+          <div id="hostTerminal" aria-label="Remote shell"></div>
         </div>
       </section>
     </main>

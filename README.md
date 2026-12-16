@@ -66,6 +66,15 @@ maestro service status
 maestro service stop                   # agents save their history first
 ```
 
+- Start `maestro serve --enable-terminal` or
+  `maestro service start --enable-terminal` to enable **Terminal**. This requires web sign-in
+  even on loopback. Use the password printed at startup. The terminal opens
+  a shell in the home directory of the account running Maestro, with that
+  account’s permissions. The panel can be collapsed or expanded to fill the
+  app. Collapsing it keeps the shell running. Ending the shell, closing or
+  reloading the tab, losing the connection, or signing out ends the session.
+  For remote access, use the web sign-in over a TLS proxy or use an SSH tunnel
+  to a loopback-bound server.
 - In Add Project, select **Use existing directory (no worktree)** to run sessions
   directly in the selected folder, including folders without Git. Maestro
   saves this mode with the project.

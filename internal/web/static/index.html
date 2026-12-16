@@ -17,18 +17,18 @@
     <div id="scrim" hidden></div>
     <nav id="sidebar" aria-label="Projects and sessions">
       <div class="brand"><img class="brand-mark" src="/assets/favicon.svg" alt="">Maestro
-        <button id="logoutBtn" class="ghost hidden">Sign out</button>
+        <button id="logoutBtn" class="icon-btn hidden" aria-label="Sign out"></button>
       </div>
-      <div class="tools">
+      <div id="sideSearch" class="tools">
         <input type="search" id="search" aria-label="Search sessions" placeholder="Search sessions">
         <button id="newSessionBtn" class="icon-btn" aria-label="New session"></button>
       </div>
-      <div class="tools">
+      <div id="sideProject" class="tools">
         <select id="projectList" aria-label="Filter by project"></select>
         <button id="addProjectBtn" class="icon-btn" aria-label="Add project"></button>
       </div>
       <div id="sessionsLevel" class="hidden">
-        <div id="taskList"></div>
+        <div id="projectLinks"></div><div id="taskList"></div>
         <details id="completed"><summary></summary><div></div></details>
         <div class="side-head"><span class="name" id="sidebarProject"></span>
           <button id="removeProjectBtn" class="small-btn ghost">Remove project</button>
@@ -47,7 +47,7 @@
           <button id="boardModeBtn" type="button" aria-pressed="false">Board</button>
         </div>
         <button id="openBrowser" type="button" hidden>Browser</button>
-        <button id="showHostTerminal" class="ghost" type="button" aria-controls="hostPanel" aria-expanded="false" hidden>Terminal</button>
+        <button id="showHostTerminal" class="icon-btn" aria-label="Host terminal" type="button" aria-controls="hostPanel" aria-expanded="false" hidden></button>
       </header>
       <section id="loginView" class="view hidden">
         <form id="loginForm" class="login-card">
@@ -64,16 +64,12 @@
         <div class="empty">
           <img class="brand-mark large muted-mark" src="/assets/favicon.svg" alt="">
           <h2>No projects yet</h2>
-          <p class="muted">Add a Git repository directory to start working with your agents.</p>
+          <p class="muted">Choose a Git repository for isolated worktrees or work directly in an existing folder.</p>
+          <button class="primary" id="firstProject">Add project</button>
         </div>
       </section>
 
       <section id="projectView" class="view hidden">
-        <div id="emptySession" class="empty hidden">
-          <img class="brand-mark large muted-mark" src="/assets/favicon.svg" alt="">
-          <h2>No session open</h2>
-          <p class="muted">Pick a session from the sidebar or create a new one.</p>
-        </div>
         <section id="boardView" aria-labelledby="boardTitle" hidden>
           <header class="board-header">
             <div>
@@ -82,6 +78,11 @@
             </div>
             <button id="boardNewSession" class="primary" type="button">New session</button>
           </header>
+          <div id="filters">
+            <button id="attention" aria-pressed="false">Needs input <span id="attentionCount">0</span></button>
+            <select id="jumpLane" aria-label="Jump to column"></select>
+          </div>
+          <div id="overview"></div>
           <div id="boardLanes" role="region" aria-label="Session lanes" tabindex="0"></div>
         </section>
         <div id="detailView" class="detail hidden">
@@ -91,8 +92,8 @@
             <span id="taskTitle" class="title"></span>
             <div id="taskBadges" class="badges"></div>
             <div id="taskActions" class="actions"></div>
-            <button id="showDiff" class="ghost">Diff</button>
             <button id="sessionBrowser" type="button" hidden>Browser</button>
+            <button id="showDiff" class="icon-btn" aria-label="Worktree diff"></button>
             <button id="showHostTerminalInSession" class="icon-btn" type="button" aria-label="Host terminal" aria-controls="hostPanel" aria-expanded="false" hidden></button>
             <button id="fullscreenBtn" class="icon-btn" aria-label="Full screen" title="Full screen">&#9974;</button>
             <div id="actionsWrap" class="actions-wrap">
@@ -100,6 +101,7 @@
               <div id="actionsMenu" class="menu" role="menu" hidden></div>
             </div>
           </div>
+          <div id="liveStatus" role="status"></div>
           <div id="terminalWrap">
             <div id="terminal" aria-label="Agent terminal"></div>
           </div>

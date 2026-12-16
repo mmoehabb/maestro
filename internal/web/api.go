@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"path/filepath"
 
@@ -581,4 +582,35 @@ func (s *Server) taskDiff(w http.ResponseWriter, r *http.Request) {
 		"base":           task.BaseBranch,
 		"truncated_note": "the diff was truncated because it is too large",
 	})
+}
+
+// activity reports only projects with an existing runtime or daemon lease.
+// A missing project means unknown activity, an empty map means no panes.
+func (s *Server) activity(w http.ResponseWriter, _ *http.Request) {
+	s.projects.mu.Lock()
+	projects := maps.Clone(s.projects.items)
+	s.projects.mu.Unlock()
+	result := make(map[int64]map[int64]string)
+	for id, project := range projects {
+		project.mu.Lock()
+		runtime := project.runtime
+		available := !project.closed && (runtime != nil || project.client != nil)
+		panes := maps.Clone(project.clientPanes)
+		project.mu.Unlock()
+		if !available {
+			continue
+		}
+		states := make(map[int64]string)
+		if runtime != nil {
+			for _, info := range runtime.Panes() {
+				states[info.TaskID] = string(info.Pane.Snapshot(false).State)
+			}
+		} else {
+			for taskID, pane := range panes {
+				states[taskID] = string(pane.Snapshot(false).State)
+			}
+		}
+		result[id] = states
+	}
+	writeJSON(w, http.StatusOK, result)
 }

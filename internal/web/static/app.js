@@ -151,6 +151,12 @@ function renderProjects() {
     select.append(el("option", {value: project.id, title: project.root}, project.root));
   }
   select.value = filter;
+  $("projectLinks").replaceChildren(...[{id: "", root: "All projects"}, ...state.projects].map(p =>
+    el("button", { class: "project-link", title: p.root, "data-project": p.id, onclick: () => {
+      select.value = p.id;
+      closeDrawer();
+      select.dispatchEvent(new Event("change"));
+    } }, baseName(p.root))));
   $("newSessionBtn").disabled = !state.projects.length;
   $("sessionsLevel").classList.toggle("hidden", !state.projects.length);
 }
@@ -245,10 +251,48 @@ function openSession(project, task) {
   else selectProject(project.id, task.id);
 }
 
+let activity = {};
+function activityLabel(project, task) {
+  const states = activity[project.id];
+  const value = states?.[task.id] || (states ? "stopped" : "unavailable");
+  const label = value === "exited" ? "Stopped" : value[0].toUpperCase() + value.slice(1).replaceAll("_", " ");
+  return el("span", { class: "activity", "data-state": value }, label);
+}
+
+function renderOverview(matches, filtered) {
+  const container = $("overview");
+  const focused = document.activeElement.dataset?.overview;
+  const active = [], completed = [];
+  for (const { project, task } of matches) {
+    const finished = ["merged", "closed", "archived"].includes(task.lifecycle);
+    const row = el("button", {
+      class: "overview-row", "data-overview": sessionKey(project, task),
+      onclick: () => openSession(project, task),
+    },
+      el("span", {}, el("strong", {}, task.title), el("small", {}, baseName(project.root), task.branch ? " / " + task.branch : "")),
+      el("span", {}, task.agent),
+      finished ? lifecycleBadge(task) : activityLabel(project, task),
+      el("span", {}, project.no_worktree ? "—" : task.pr_number ? "PR #" + task.pr_number : (task.lifecycle || "new").replaceAll("_", " ")),
+      el("time", { title: new Date(task.updated_at).toLocaleString() }, age(task.updated_at)));
+    (finished ? completed : active).push(row);
+  }
+  const done = el("details", {}, el("summary", {}, "Completed (" + completed.length + ")"), ...completed);
+  done.open = !!container.querySelector("details[open]");
+  const summaryFocused = document.activeElement === container.querySelector("summary");
+  container.replaceChildren(
+    el("div", { class: "overview-row headings" }, ...["Session", "Agent", "Activity", "Git", "Updated"].map(t => el("span", {}, t))),
+    ...active,
+    ...(!active.length ? [el("p", { class: "muted" }, filtered ? "No matching active sessions" : "No active sessions. Choose New session to get started.")] : []),
+    ...(completed.length ? [done] : []));
+  if (focused) container.querySelector('[data-overview="' + focused + '"]')?.focus({ preventScroll: true });
+  if (summaryFocused) done.firstChild.focus({ preventScroll: true });
+}
+
 function renderTasks() {
   const query = $("search").value.toLowerCase().trim();
   const filter = $("projectList").value;
-  const matches = [];
+  for (const link of $("projectLinks").children) link.setAttribute("aria-current", String(link.dataset.project === filter));
+  let matches = [];
   for (const project of state.projects) {
     if (filter && String(project.id) !== filter) continue;
     const tasks = project.id === state.project?.id ? state.tasks : project.tasks;
@@ -259,7 +303,16 @@ function renderTasks() {
     }
   }
   if (!$("boardView").hidden) {
-    renderBoard(matches, filter, query);
+    const waiting = matches.filter(({project, task}) => activity[project.id]?.[task.id] === "needs_input");
+    const attention = $("attention").getAttribute("aria-pressed") === "true";
+    $("attentionCount").textContent = waiting.length;
+    if (attention) matches = waiting;
+    const selected = state.projects.find(p => String(p.id) === filter);
+    $("crumb").textContent = selected ? baseName(selected.root) : "Maestro";
+    $("boardScope").textContent = matches.length + (matches.length === 1 ? " session" : " sessions");
+    $("boardScope").title = selected?.root || "";
+    if (state.sessionView === "board") renderBoard(matches, filter, query || attention);
+    else renderOverview(matches, query || attention);
     return;
   }
   const active = $("taskList");
@@ -271,6 +324,7 @@ function renderTasks() {
     const current = project.id === state.project?.id;
     const selected = current && state.task?.id === task.id;
     const key = sessionKey(project, task);
+    const completed = ["merged", "closed", "archived"].includes(task.lifecycle);
     const row = el("button", {
       class: "session", "aria-current": String(selected), "data-session": key,
       onclick: () => openSession(project, task),
@@ -278,8 +332,7 @@ function renderTasks() {
       el("small", {title: project.root}, el("b", {title: task.agent}, task.agent?.[0]?.toUpperCase()),
         el("span", {}, baseName(project.root)), age(task.updated_at)),
       el("span", {title: task.title}, task.title),
-      el("small", {}, el("span", {title: task.branch}, task.branch), lifecycleBadge(task)));
-    const completed = ["merged", "closed", "archived"].includes(task.lifecycle);
+      el("small", {}, el("span", {title: task.branch}, task.branch), completed ? lifecycleBadge(task) : activityLabel(project, task)));
     (completed ? done : active).append(row);
     if (focused === key) row.focus({preventScroll:true});
   }
@@ -300,17 +353,29 @@ const collapsedBoardLanes = new Set();
 function syncSessionView() {
   const available = !!state.project && !$("projectView").classList.contains("hidden");
   const boardMode = state.sessionView === "board";
-  const boardOpen = available && boardMode && !state.task;
   $("sessionViewModes").hidden = !available;
   $("listModeBtn").setAttribute("aria-pressed", String(!boardMode));
   $("boardModeBtn").setAttribute("aria-pressed", String(boardMode));
-  $("app").classList.toggle("board-open", boardOpen);
-  $("boardView").hidden = !boardOpen;
-  $("emptySession").classList.toggle("hidden", !!state.task || boardOpen);
+
+  const overview = available && !state.task;
+  $("app").classList.toggle("overview-open", overview);
+  $("boardView").hidden = !overview;
+  $("overview").hidden = boardMode;
+  $("boardLanes").hidden = !boardMode;
+  $("jumpLane").hidden = !boardMode;
+  $("boardTitle").textContent = boardMode ? "Session board" : "Sessions";
+  $("returnBoardBtn").title = boardMode ? "Return to board" : "Return to sessions";
+  $("returnBoardBtn").setAttribute("aria-label", $("returnBoardBtn").title);
+  if (overview && $("search").parentNode !== $("filters")) {
+    $("filters").prepend($("search"), $("projectList"));
+  } else if (!overview) {
+    $("sideSearch").prepend($("search"));
+    $("sideProject").prepend($("projectList"));
+  }
 }
 
 function setSessionView(view) {
-  const previous = view === "board" && state.task ? sessionKey(state.project, state.task) : null;
+  const previous = state.task ? sessionKey(state.project, state.task) : null;
   state.sessionView = view;
   try { localStorage.setItem("maestro.sessionView", view); } catch { /* Keep the in-memory preference. */ }
   if (state.task) openDetail(null);
@@ -318,7 +383,11 @@ function setSessionView(view) {
     syncSessionView();
     renderTasks();
   }
-  if (previous) focusBoardCard(previous);
+  if (previous && view === "board") focusBoardCard(previous);
+  if (previous && view === "list") {
+    const row = $("overview").querySelector('[data-overview="' + previous + '"]');
+    (row || $("listModeBtn")).focus();
+  }
 }
 
 function updateOpenTask(projectID, task) {
@@ -334,10 +403,6 @@ function focusBoardCard(key, preventScroll = false) {
 }
 
 function renderBoard(matches, filter, query) {
-  const selectedProject = state.projects.find(project => String(project.id) === filter);
-  const scope = $("boardScope");
-  scope.textContent = selectedProject ? baseName(selectedProject.root) : "All projects";
-  scope.title = selectedProject?.root || "";
   const board = $("boardLanes");
   const focused = document.activeElement.dataset?.boardSession;
   const focusedToggle = document.activeElement.classList.contains("board-lane-toggle") ? document.activeElement.id : null;
@@ -346,6 +411,12 @@ function renderBoard(matches, filter, query) {
   for (const { project, task } of matches) {
     const lane = boardLanes.find(lane => lane.states.includes(task.lifecycle || "new")) || boardLanes[1];
     groups.get(lane.id).push(renderBoardCard(project, task, !filter, lane.states.length > 1));
+  }
+  const options = boardLanes.map(lane => lane.title + " (" + groups.get(lane.id).length + ")");
+  const jump = $("jumpLane");
+  if (jump.dataset.counts !== options.join()) {
+    jump.dataset.counts = options.join();
+    jump.replaceChildren(el("option", { value: "" }, "Jump to…"), ...options.map((label, i) => el("option", { value: boardLanes[i].id }, label)));
   }
   board.replaceChildren(...boardLanes.map(lane => {
     const cards = groups.get(lane.id);
@@ -394,6 +465,7 @@ function renderBoardCard(project, task, showProject, showLifecycle) {
         showLifecycle ? lifecycleBadge(task) : null,
         task.pr_number ? el("span", { class: "badge" }, "PR #" + task.pr_number) : null)
       : null,
+    !["merged", "closed", "archived"].includes(task.lifecycle) ? activityLabel(project, task) : null,
     el("span", { class: "board-card-footer" },
       el("span", { title: task.agent }, task.agent),
       task.updated_at ? el("time", { datetime: new Date(task.updated_at).toISOString(),
@@ -406,6 +478,7 @@ async function loadTasks(all = false) {
   if (!project) return;
   const request = ++taskRequest;
   const targets = state.projects.filter(p => p.id === project.id || (all && !$("projectList").value));
+  const summary = api("/api/activity").catch(() => ({}));
   await Promise.all(targets.map(async p => {
     try {
       const tasks = await api("/api/projects/" + p.id + "/tasks?archived=1");
@@ -416,7 +489,9 @@ async function loadTasks(all = false) {
       toast(err.message, "bad");
     }
   }));
+  const latest = await summary;
   if (request !== taskRequest || project !== state.project) return;
+  activity = latest || {};
   renderTasks();
   if (state.task) {
     const fresh = state.tasks.find((t) => t.id === state.task.id);
@@ -442,7 +517,10 @@ function scheduleTaskPolling() {
 
 function openDetail(task) {
   closeDiff();
-  if (!task) closeActionsMenu();
+  closeActionsMenu();
+  $("liveStatus").replaceChildren();
+  termState.agentState = "";
+  termState.notice = "";
   state.task = task;
   $("topbar").hidden = !!task;
   $("detailView").classList.toggle("hidden", !task);
@@ -466,7 +544,7 @@ function setAgentState(agentState) {
 }
 
 function paintAgentBadge() {
-  const badges = $("taskBadges");
+  const badges = $("liveStatus");
   let badge = document.getElementById("agentStateBadge");
   if (!termState.agentState) {
     if (badge) badge.remove();
@@ -483,7 +561,7 @@ function paintAgentBadge() {
 
 function setDetailNotice(notice) {
   termState.notice = notice || "";
-  const badges = $("taskBadges");
+  const badges = $("liveStatus");
   let badge = document.getElementById("noticeBadge");
   if (!termState.notice) {
     if (badge) badge.remove();
@@ -569,6 +647,8 @@ function renderActions() {
   const task = state.task;
   const actions = $("taskActions");
   const menu = $("actionsMenu");
+  // Keep the focused menu item mounted while polling updates the session.
+  if (!menu.hidden) return;
   actions.textContent = "";
   menu.textContent = "";
   $("actionsWrap").hidden = !task;
@@ -596,14 +676,18 @@ function renderActions() {
       menu.append(menuItem(label, "", () => button.click()));
     }
   }
+  const startGroup = () => menu.lastElementChild.classList.add("group-start");
   menu.append(menuItem("Switch agent…", task.agent, openSwitchDialog));
+  if (menu.children.length > 1) startGroup();
   menu.append(menuItem("Restart fresh", "new session", () => restartFresh()));
   if (gitEnabled) menu.append(menuItem("Diff against base", task.base_branch, openDiffDialog));
   menu.append(menuItem("Timeline", "sessions & turns", openTimelineDialog));
+  startGroup();
   menu.append(menuItem("Notes…", "", openNotesDialog));
   menu.append(menuItem("Rename…", "", openRenameDialog));
   if (gitEnabled) menu.append(menuItem("Save checkpoint", "", () => saveCheckpoint()));
-  menu.append(menuItem("Stop agent", "", () => stopAgent(), true));
+  menu.append(menuItem("Stop agent", "save history", () => stopAgent(), true));
+  startGroup();
   if (task.lifecycle === "archived") {
     menu.append(menuItem("Reopen", gitEnabled ? "restore the worktree" : "", () => reopenTask()));
   } else {
@@ -617,6 +701,7 @@ function openActionsMenu() {
   if (menu.hidden) {
     menu.hidden = false;
     $("actionsBtn").setAttribute("aria-expanded", "true");
+    menu.firstElementChild?.focus();
   } else {
     closeActionsMenu();
   }
@@ -625,7 +710,9 @@ function openActionsMenu() {
 function closeActionsMenu() {
   const menu = $("actionsMenu");
   if (!menu || menu.hidden) return;
+  if (menu.contains(document.activeElement)) $("actionsBtn").focus();
   menu.hidden = true;
+  renderActions();
   $("actionsBtn").setAttribute("aria-expanded", "false");
 }
 
@@ -745,6 +832,7 @@ function connectTerminal(taskId) {
     termState.interactive = false;
     syncTouchKeyboard();
     if (termState.taskId !== taskId || termState.stopped) return;
+    setDetailNotice("Reconnecting…");
     termState.retry++;
     const delay = Math.min(5000, 400 * Math.pow(2, termState.retry));
     setTimeout(() => {
@@ -1713,7 +1801,28 @@ $("logoutBtn").addEventListener("click", async () => {
 $("menuBtn").addEventListener("click", toggleDrawer);
 $("listModeBtn").addEventListener("click", () => setSessionView("list"));
 $("boardModeBtn").addEventListener("click", () => setSessionView("board"));
-$("returnBoardBtn").addEventListener("click", () => setSessionView("board"));
+$("returnBoardBtn").addEventListener("click", () => setSessionView(state.sessionView));
+$("firstProject").onclick = openPicker;
+$("attention").onclick = event => {
+  const button = event.currentTarget;
+  button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
+  renderTasks();
+};
+$("jumpLane").onchange = event => {
+  if (!event.target.value) return;
+  const toggle = $("board-lane-" + event.target.value);
+  toggle.focus();
+  toggle.closest(".board-lane").scrollIntoView({ block: "nearest", inline: "start" });
+  event.target.value = "";
+};
+$("actionsMenu").onkeydown = event => {
+  const items = [...event.currentTarget.children];
+  const i = items.indexOf(document.activeElement);
+  const next = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  items[(next + items.length) % items.length].focus();
+};
 $("scrim").addEventListener("click", closeDrawer);
 $("search").addEventListener("input", renderTasks);
 $("projectList").addEventListener("change", event => {
@@ -1930,13 +2039,18 @@ $("renameInput").addEventListener("keydown", (event) => {
 
 const expandPath = "M4 10V4h6m4 16h6v-6M4 4l6 6m10 10-6-6";
 const panelPath = "M3 4h18v16H3zM9 4v16";
+const terminalPath = "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM6 9l3 3-3 3m6 0h5";
 const icons = {
-  showHostTerminalInSession: "M3 4h18v16H3zM7 8l4 4-4 4m6 0h4",
+  logoutBtn: "M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M9 12h12m-5-5 5 5-5 5",
+  showHostTerminal: terminalPath,
+  showHostTerminalInSession: terminalPath,
+  showDiff: "M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM9 8h6m-3-3v6m-3 5h6",
+  actionsBtn: "M5 12h.01M12 12h.01M19 12h.01",
   endHostTerminal: "M7 7h10v10H7z",
   hideHostTerminal: "M5 12h14",
   expandHostTerminal: expandPath,
   menuBtn: panelPath, backBtn: panelPath, fullscreenBtn: expandPath, expand: expandPath,
-  returnBoardBtn: "M3 4h18v16H3zM9 4v16m6-16v16",
+  returnBoardBtn: "M20 12H4m7-7-7 7 7 7",
   newSessionBtn: "M12 5H4v15h15v-8M11 13l1-4 7-7 3 3-7 7z",
   addProjectBtn: "M2 5h7l2 3h11v12H2zM9 14h6m-3-3v6",
   diffClose: "M6 6l12 12M18 6L6 18",
@@ -1947,6 +2061,23 @@ for (const [id, path] of Object.entries(icons)) {
   const button = $(id);
   button.title = button.getAttribute("aria-label");
   button.replaceChildren(svgIcon(path));
+}
+
+for (const close of document.querySelectorAll('dialog .icon-btn[aria-label="Close"]')) {
+  close.replaceChildren(svgIcon(icons.diffClose));
+}
+
+const labeledIcons = {
+  boardNewSession: "M12 5v14M5 12h14",
+  firstProject: icons.addProjectBtn,
+  listModeBtn: "M4 6h.5M4 12h.5M4 18h.5M9 6h11M9 12h11M9 18h11",
+  boardModeBtn: "M3 4h18v16H3zM9 4v16m6-16v16",
+  attention: "M3 4h18v13H9l-5 4v-4H3zM12 7v3m0 3h.01",
+};
+for (const [id, path] of Object.entries(labeledIcons)) {
+  const button = $(id);
+  button.classList.add("icon-label");
+  button.prepend(svgIcon(path));
 }
 
 function svgIcon(path) {

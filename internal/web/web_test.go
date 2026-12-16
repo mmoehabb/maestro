@@ -102,6 +102,12 @@ func TestWebProjectLifecycle(t *testing.T) {
 		return strings.Contains(out, `"attached":true`) && strings.Contains(out, "ready new")
 	}, "agent output never showed the ready banner")
 
+	status, body = request(t, c, http.MethodGet, base+"/api/activity", "")
+	var activity map[int64]map[int64]string
+	if status != http.StatusOK || json.Unmarshal([]byte(body), &activity) != nil || activity[id][taskID] == "" {
+		t.Fatalf("activity summary: %d %s", status, body)
+	}
+
 	// Sending a prompt reaches the agent and the reply shows up.
 	status, _ = request(t, c, http.MethodPost, prefix+"/input", `{"text":"ping","submit":true}`)
 	if status != http.StatusNoContent {

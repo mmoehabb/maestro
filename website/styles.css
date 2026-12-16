@@ -328,3 +328,15 @@ code, kbd { font-family: var(--mono); }
 .agent-icon-vibe { --agent-icon: url("./assets/icons/vibe.svg"); }
 .agent-icon-goose { --agent-icon: url("./assets/icons/goose.svg"); }
 .agent-icon-kiro { --agent-icon: url("./assets/icons/kiro.svg"); }
+
+.web-showcase { padding-block: clamp(3rem, 7vw, 6rem); border-top: 1px solid var(--line); }
+.web-showcase figure { margin: 0; }
+.web-showcase img { display: block; width: 100%; height: auto; border: 1px solid var(--terminal-line); }
+.web-showcase figcaption { margin-top: .75rem; color: var(--muted); font-size: var(--text-small); }
+.web-features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1rem, 4vw, 3rem); margin-top: 2rem; }
+.web-features article { border-top: 1px solid var(--line); padding-top: 1rem; }
+.web-features h3 { margin-bottom: .4rem; }
+.web-features p { margin-bottom: 0; color: var(--muted); }
+@media (max-width: 640px) {
+  .web-features { grid-template-columns: 1fr; }
+}

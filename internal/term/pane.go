@@ -42,38 +42,16 @@ type Pane struct {
 }
 
 func Start(cmd *exec.Cmd, cols, rows int, idle time.Duration, hints []string, prompts ...PromptDetector) (*Pane, error) {
-	pt, err := xpty.NewPty(max(1, cols), max(1, rows))
+	cols, rows = max(1, cols), max(1, rows)
+	pt, transport, kill, err := startProcess(cmd, cols, rows)
 	if err != nil {
 		return nil, err
 	}
-	p := &Pane{pty: pt, cmd: cmd, done: make(chan struct{}), dirty: make(chan struct{}, 1), activity: Activity{State: Starting, IdleAfter: idle, Hints: hints}, cols: max(1, cols), rows: max(1, rows)}
+	p := &Pane{pty: pt, cmd: cmd, kill: kill, done: make(chan struct{}), dirty: make(chan struct{}, 1), activity: Activity{State: Starting, IdleAfter: idle, Hints: hints}, cols: cols, rows: rows}
 	if len(prompts) > 0 {
 		p.activity.Prompts = prompts[0]
 	}
-	p.emu = NewEmulator(max(1, cols), max(1, rows), p.activity.Complete, p.activity.Notification)
-	prepareProcess(cmd)
-	if err := pt.Start(cmd); err != nil {
-		_ = pt.Close()
-		_ = p.emu.Close()
-		return nil, err
-	}
-	p.kill, err = ownProcess(cmd)
-	if err != nil {
-		_ = cmd.Process.Kill()
-		_ = xpty.WaitProcess(context.Background(), cmd)
-		_ = pt.Close()
-		_ = p.emu.Close()
-		return nil, err
-	}
-	closeSlave(pt)
-	transport, err := paneTransport(pt)
-	if err != nil {
-		p.kill()
-		_ = xpty.WaitProcess(context.Background(), cmd)
-		_ = pt.Close()
-		_ = p.emu.Close()
-		return nil, err
-	}
+	p.emu = NewEmulator(cols, rows, p.activity.Complete, p.activity.Notification)
 	p.input = newInputQueue()
 	readDone := make(chan struct{})
 	writeDone := make(chan struct{})

@@ -83,6 +83,7 @@ function show(id) {
 function showLogin() {
   $("newSessionDialog").close();
   state.authed = false;
+  disableHostTerminal();
   selection++;
   taskRequest++;
   clearInterval(state.timers.tasks);
@@ -111,7 +112,10 @@ function toggleFullscreen() {
   const entering = !isFullscreen();
   $("app").classList.toggle("fullscreen", entering);
   $("exitFullscreen").classList.toggle("hidden", !entering);
-  if (entering) closeDrawer();
+  if (entering) {
+    closeDrawer();
+    showHostPanel(false);
+  }
   requestAnimationFrame(() => fitTerminal());
 }
 
@@ -542,7 +546,7 @@ function openTerminal(task) {
   connectTerminal(task.id);
   requestAnimationFrame(() => {
     fitTerminal();
-    if (termState.inst === inst && !mobileTerminal.matches) inst.focus();
+    if (termState.inst === inst && !mobileTerminal.matches && !hostPanel.classList.contains("open")) inst.focus();
   });
 }
 
@@ -714,7 +718,7 @@ function stopTouchRepeat() {
 function syncTerminalViewport() {
   const viewport = window.visualViewport;
   const app = $("app");
-  const textarea = termState.inst?.textarea;
+  const textarea = [termState.inst?.textarea, hostTerminal?.textarea].find(node => node === document.activeElement);
   if (viewport && textarea && !textarea.readOnly && document.activeElement === textarea &&
       matchMedia("(any-pointer: coarse)").matches && viewport.scale === 1 &&
       viewport.height < document.documentElement.clientHeight) {
@@ -737,7 +741,7 @@ function syncTouchKeyboard() {
   }
   syncTerminalViewport();
   const keyboard = $("touchKeyboard");
-  keyboard.hidden = !mobileTerminal.matches || !termState.interactive || !wsOpen();
+  keyboard.hidden = !hostPanel.inert || !mobileTerminal.matches || !termState.interactive || !wsOpen();
   if (keyboard.hidden) {
     stopTouchRepeat();
     resetTouchModifiers();
@@ -1470,6 +1474,8 @@ async function boot() {
     return;
   }
   $("app").classList.remove("locked");
+  hostPanel.hidden = !session.terminal_enabled;
+  for (const button of hostButtons) button.hidden = !session.terminal_enabled;
   $("logoutBtn").classList.toggle("hidden", !state.authRequired);
   await loadProjects();
   if (!state.projects.length) {
@@ -1711,6 +1717,10 @@ $("renameInput").addEventListener("keydown", (event) => {
 const expandPath = "M4 10V4h6m4 16h6v-6M4 4l6 6m10 10-6-6";
 const panelPath = "M3 4h18v16H3zM9 4v16";
 const icons = {
+  showHostTerminalInSession: "M3 4h18v16H3zM7 8l4 4-4 4m6 0h4",
+  endHostTerminal: "M7 7h10v10H7z",
+  hideHostTerminal: "M5 12h14",
+  expandHostTerminal: expandPath,
   menuBtn: panelPath, backBtn: panelPath, fullscreenBtn: expandPath, expand: expandPath,
   newSessionBtn: "M12 5H4v15h15v-8M11 13l1-4 7-7 3 3-7 7z",
   addProjectBtn: "M2 5h7l2 3h11v12H2zM9 14h6m-3-3v6",
@@ -1748,6 +1758,173 @@ $("timelineRefresh").addEventListener("click", refreshTimeline);
 $("confirmClose").addEventListener("click", () => { confirmAction = null; $("confirmDialog").close(); });
 $("confirmCancel").addEventListener("click", () => { confirmAction = null; $("confirmDialog").close(); });
 $("confirmOk").addEventListener("click", confirmDialogOk);
+
+const hostPanel = $("hostPanel");
+const hostContainer = $("hostTerminal");
+const hostButtons = [$("showHostTerminal"), $("showHostTerminalInSession")];
+const hostEncoder = new TextEncoder();
+let hostTerminal, hostFit, hostSocket;
+let hostReady = false;
+let hostStarted = false;
+let hostSize = "";
+let hostFitTimer;
+
+function hostStatus(message, active) {
+  $("hostTerminalStatus").textContent = message;
+  $("startHostTerminal").hidden = active;
+  $("endHostTerminal").hidden = !active;
+}
+
+function expandHostPanel(expanded) {
+  $("app").classList.toggle("host-expanded", expanded);
+  const button = $("expandHostTerminal");
+  const label = expanded ? "Restore terminal" : "Expand terminal";
+  button.setAttribute("aria-pressed", String(expanded));
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.replaceChildren(svgIcon(expanded ? "M4 10h6V4m4 16v-6h6M4 4l6 6m4 4 6 6" : expandPath));
+  if (expanded) closeDrawer();
+  scheduleHostFit();
+}
+
+function showHostPanel(open, restoreFocus = false) {
+  if (hostPanel.hidden) return;
+  if (open) exitFullscreen();
+  else expandHostPanel(false);
+  hostPanel.classList.toggle("open", open);
+  hostPanel.inert = !open;
+  syncTouchKeyboard();
+  for (const button of hostButtons) button.setAttribute("aria-expanded", String(open));
+  if (open) {
+    if (!hostStarted) startHostShell();
+    else if (hostReady && !mobileTerminal.matches) hostTerminal.focus();
+    else if (!hostReady) $("startHostTerminal").focus();
+  } else if (restoreFocus) {
+    hostButtons.find(button => button.getClientRects().length)?.focus();
+  }
+  scheduleHostFit();
+}
+
+function scheduleHostFit() {
+  clearTimeout(hostFitTimer);
+  hostFitTimer = setTimeout(fitHostShell, 60);
+}
+
+function fitHostShell() {
+  if (!hostFit || hostPanel.inert || hostContainer.clientHeight < 40) return;
+  hostFit.fit();
+  const { cols, rows } = hostTerminal;
+  const size = cols + "x" + rows;
+  if (hostReady && hostSocket?.readyState === WebSocket.OPEN && hostSize !== size) {
+    hostSize = size;
+    hostSocket.send(JSON.stringify({ type: "resize", cols, rows }));
+  }
+}
+
+function sendHostInput(data) {
+  const ws = hostSocket;
+  if (!hostReady || ws?.readyState !== WebSocket.OPEN) return;
+  for (let offset = 0; offset < data.length; offset += 16384) {
+    if (ws.bufferedAmount > 1048576) {
+      endHostShell("Terminal input overwhelmed the connection");
+      return;
+    }
+    ws.send(data.subarray(offset, offset + 16384));
+  }
+}
+
+function endHostShell(message) {
+  const ws = hostSocket;
+  hostSocket = null;
+  hostReady = false;
+  if (hostTerminal) hostTerminal.options.disableStdin = true;
+  ws?.close();
+  hostStatus(message, false);
+}
+
+function startHostShell() {
+  if (hostSocket) return;
+  hostStarted = true;
+  if (!window.Terminal || !window.FitAddon) {
+    hostStatus("Terminal assets failed to load", false);
+    return;
+  }
+  hostTerminal?.dispose();
+  hostTerminal = new Terminal({
+    cursorBlink: true,
+    disableStdin: true,
+    fontSize: 13,
+    lineHeight: 1.25,
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    theme: { background: "#0c0c0d", foreground: "#dedede", cursor: "#ff8865" },
+  });
+  hostFit = new FitAddon.FitAddon();
+  hostTerminal.loadAddon(hostFit);
+  hostTerminal.open(hostContainer);
+  fitHostShell();
+  hostTerminal.onData(data => sendHostInput(hostEncoder.encode(data)));
+  hostTerminal.onBinary(data => sendHostInput(Uint8Array.from(data, char => char.charCodeAt(0))));
+  const { cols, rows } = hostTerminal;
+  const url = new URL("/api/terminal/stream", location.href);
+  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  url.search = new URLSearchParams({ cols, rows }).toString();
+  const ws = new WebSocket(url);
+  hostSocket = ws;
+  hostSize = cols + "x" + rows;
+  ws.binaryType = "arraybuffer";
+  hostStatus("Connecting…", true);
+  ws.onmessage = event => {
+    if (hostSocket !== ws) return;
+    if (event.data instanceof ArrayBuffer) {
+      hostTerminal.write(new Uint8Array(event.data), () => {
+        if (hostSocket === ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "ack" }));
+        }
+      });
+      return;
+    }
+    const message = JSON.parse(event.data);
+    if (message.type === "ready") {
+      hostReady = true;
+      hostTerminal.options.disableStdin = false;
+      hostStatus("Connected", true);
+      if (!hostPanel.inert && !mobileTerminal.matches && !document.querySelector("dialog[open]")) hostTerminal.focus();
+      scheduleHostFit();
+    } else if (message.type === "exit") {
+      endHostShell("Shell exited (" + message.exit_code + ")");
+    } else if (message.type === "error") {
+      endHostShell(message.error);
+    }
+  };
+  ws.onclose = () => {
+    if (hostSocket === ws) endHostShell(hostReady ? "Disconnected" : "Could not connect to the host terminal");
+  };
+}
+
+function disableHostTerminal() {
+  showHostPanel(false);
+  endHostShell("");
+  hostStarted = false;
+  hostTerminal?.dispose();
+  hostTerminal = hostFit = null;
+  hostPanel.hidden = true;
+  for (const button of hostButtons) button.hidden = true;
+}
+
+for (const button of hostButtons) button.onclick = () => showHostPanel(hostPanel.inert, true);
+$("expandHostTerminal").onclick = () => expandHostPanel(!$("app").classList.contains("host-expanded"));
+$("hideHostTerminal").onclick = () => showHostPanel(false, true);
+$("startHostTerminal").onclick = startHostShell;
+$("endHostTerminal").onclick = () => {
+  endHostShell("Shell ended");
+  $("startHostTerminal").focus();
+};
+new ResizeObserver(scheduleHostFit).observe(hostContainer);
+hostContainer.addEventListener("focusin", syncTerminalViewport);
+hostContainer.addEventListener("focusout", () => requestAnimationFrame(syncTerminalViewport));
+window.addEventListener("pagehide", () => {
+  if (hostSocket) endHostShell("Disconnected");
+});
 
 initSplitter();
 initTouchKeyboard();

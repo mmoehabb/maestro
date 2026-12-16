@@ -74,7 +74,7 @@ func newTestServer(t *testing.T, options AuthOptions) *httptest.Server {
 	t.Helper()
 	dir := t.TempDir()
 	paths := writeFakeAgentConfig(t, dir)
-	server, err := New(context.Background(), paths, options)
+	server, err := New(context.Background(), paths, Options{Auth: options})
 	if err != nil {
 		t.Fatal(err)
 	}

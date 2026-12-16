@@ -15,23 +15,29 @@ import (
 )
 
 const (
+	PasswordEnv      = "MAESTRO_WEB_PASSWORD"
 	sessionCookie    = "maestro_session"
 	sessionTTL       = 7 * 24 * time.Hour
 	maxLoginAttempts = 10
 	loginWindow      = time.Minute
 )
 
+type authSession struct {
+	expiry time.Time
+	done   chan struct{}
+}
+
 type auth struct {
 	required bool
 	hash     [32]byte
 	mu       sync.Mutex
-	sessions map[string]time.Time
+	sessions map[string]*authSession
 	attempts map[string][]time.Time
 	now      func() time.Time
 }
 
 func newAuth(required bool, password string) *auth {
-	a := &auth{required: required, sessions: map[string]time.Time{}, attempts: map[string][]time.Time{}, now: time.Now}
+	a := &auth{required: required, sessions: map[string]*authSession{}, attempts: map[string][]time.Time{}, now: time.Now}
 	if password != "" {
 		a.hash = sha256.Sum256([]byte(password))
 	}
@@ -86,27 +92,40 @@ func IsLoopbackHost(host string) bool {
 // allow reports whether the request carries a live session. Live sessions are
 // extended so active browsers stay signed in.
 func (a *auth) allow(r *http.Request) bool {
+	return a.session(r, true) != nil
+}
+
+func (a *auth) session(r *http.Request, renew bool) *authSession {
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil || cookie.Value == "" {
-		return false
+		return nil
 	}
 	token, err := hex.DecodeString(cookie.Value)
 	if err != nil || len(token) != 32 {
-		return false
+		return nil
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.now()
-	expiry, ok := a.sessions[cookie.Value]
-	if !ok {
-		return false
+	session := a.sessions[cookie.Value]
+	if session == nil {
+		return nil
 	}
-	if now.After(expiry) {
-		delete(a.sessions, cookie.Value)
-		return false
+	if !now.Before(session.expiry) {
+		a.revokeLocked(cookie.Value)
+		return nil
 	}
-	a.sessions[cookie.Value] = now.Add(sessionTTL)
-	return true
+	if renew {
+		session.expiry = now.Add(sessionTTL)
+	}
+	return session
+}
+
+func (a *auth) revokeLocked(token string) {
+	if session := a.sessions[token]; session != nil {
+		close(session.done)
+		delete(a.sessions, token)
+	}
 }
 
 // origin rejects state-changing cross-site requests that cookies would
@@ -162,7 +181,7 @@ func (a *auth) login(w http.ResponseWriter, r *http.Request) {
 	}
 	value := hex.EncodeToString(token)
 	a.mu.Lock()
-	a.sessions[value] = a.now().Add(sessionTTL)
+	a.sessions[value] = &authSession{expiry: a.now().Add(sessionTTL), done: make(chan struct{})}
 	a.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookie,
@@ -179,7 +198,7 @@ func (a *auth) login(w http.ResponseWriter, r *http.Request) {
 func (a *auth) logout(w http.ResponseWriter, r *http.Request) {
 	if cookie, err := r.Cookie(sessionCookie); err == nil {
 		a.mu.Lock()
-		delete(a.sessions, cookie.Value)
+		a.revokeLocked(cookie.Value)
 		a.mu.Unlock()
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1})

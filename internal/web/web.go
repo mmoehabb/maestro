@@ -28,38 +28,52 @@ type AuthOptions struct {
 	Password string
 }
 
+type Options struct {
+	Auth            AuthOptions
+	TerminalEnabled bool
+}
+
 // Server serves the embedded browser app and its JSON API.
 type Server struct {
-	paths     config.Paths
-	store     *store.Store
-	auth      *auth
-	projects  *registry
-	mux       *http.ServeMux
-	closeOnce sync.Once
-	ctx       context.Context
-	cancel    context.CancelFunc
-	ctxOnce   sync.Once
+	paths           config.Paths
+	store           *store.Store
+	auth            *auth
+	projects        *registry
+	mux             *http.ServeMux
+	closeOnce       sync.Once
+	ctx             context.Context
+	cancel          context.CancelFunc
+	terminalEnabled bool
+	terminalMu      sync.Mutex
+	terminals       sync.WaitGroup
 }
 
 // context returns the server's lifetime context for long-lived connections.
 func (s *Server) context() context.Context {
-	if s.ctx == nil {
-		return context.Background()
-	}
 	return s.ctx
 }
 
 // New builds the web server over the given data directory.
-func New(ctx context.Context, paths config.Paths, options AuthOptions) (*Server, error) {
+func New(ctx context.Context, paths config.Paths, options Options) (*Server, error) {
+	if options.TerminalEnabled {
+		options.Auth.Required = true
+		if options.Auth.Password == "" {
+			return nil, errors.New("host terminal requires a web password")
+		}
+	}
 	db, err := store.Open(ctx, filepath.Join(paths.DataDir, "maestro.db"))
 	if err != nil {
 		return nil, err
 	}
+	lifetime, cancel := context.WithCancel(ctx)
 	s := &Server{
-		paths:    paths,
-		store:    db,
-		auth:     newAuth(options.Required, options.Password),
-		projects: newRegistry(paths),
+		paths:           paths,
+		store:           db,
+		auth:            newAuth(options.Auth.Required, options.Auth.Password),
+		projects:        newRegistry(paths),
+		ctx:             lifetime,
+		cancel:          cancel,
+		terminalEnabled: options.TerminalEnabled,
 	}
 	s.routes()
 	return s, nil
@@ -76,7 +90,8 @@ func (s *Server) AddDirectory(ctx context.Context, dir string) (store.Project, e
 // Serve accepts connections until the context is cancelled or the listener
 // fails, then shuts down gracefully and releases every project.
 func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
-	s.ctxOnce.Do(func() { s.ctx, s.cancel = context.WithCancel(ctx) })
+	stop := context.AfterFunc(ctx, s.cancel)
+	defer stop()
 	srv := &http.Server{Handler: s.mux, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(listener) }()
@@ -103,9 +118,10 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 // Close releases every open project and the shared store. Safe to call twice.
 func (s *Server) Close() {
 	s.closeOnce.Do(func() {
-		if s.cancel != nil {
-			s.cancel()
-		}
+		s.terminalMu.Lock()
+		s.cancel()
+		s.terminalMu.Unlock()
+		s.terminals.Wait()
 		s.projects.closeAll()
 		_ = s.store.Close()
 	})
@@ -122,6 +138,9 @@ func (s *Server) routes() {
 	mux.HandleFunc("GET /api/session", s.sessionInfo)
 	mux.HandleFunc("POST /api/login", s.auth.login)
 	mux.HandleFunc("POST /api/logout", s.protect(s.auth.logout))
+	if s.terminalEnabled {
+		mux.HandleFunc("GET /api/terminal/stream", s.protect(s.terminalStream))
+	}
 
 	mux.HandleFunc("GET /api/projects", s.protect(s.listProjects))
 	mux.HandleFunc("POST /api/projects", s.protect(s.addProject))
@@ -182,8 +201,9 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) sessionInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"auth_required": s.auth.required,
-		"authenticated": !s.auth.required || s.auth.allow(r),
+		"auth_required":    s.auth.required,
+		"authenticated":    !s.auth.required || s.auth.allow(r),
+		"terminal_enabled": s.terminalEnabled,
 	})
 }
 

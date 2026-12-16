@@ -56,3 +56,5 @@ func ownProcess(cmd *exec.Cmd) (func(), error) {
 	var once sync.Once
 	return func() { once.Do(func() { _ = windows.CloseHandle(job) }) }, nil
 }
+
+func shellCleanup(_ int, closeJob func()) func() { return closeJob }

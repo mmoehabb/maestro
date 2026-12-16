@@ -74,7 +74,7 @@ func TestAuthSessionsAndLogin(t *testing.T) {
 
 	// Expired sessions stop working.
 	a.mu.Lock()
-	a.sessions[cookies[0].Value] = a.now().Add(-time.Second)
+	a.sessions[cookies[0].Value].expiry = a.now().Add(-time.Second)
 	a.mu.Unlock()
 	if a.allow(authed) {
 		t.Fatal("expired session accepted")

@@ -26,18 +26,19 @@ func newServiceCmd() *cobra.Command {
 
 func newServiceStartCmd() *cobra.Command {
 	var host, port string
-	var terminalEnabled bool
+	var terminalEnabled, browserEnabled bool
 	paths := config.DefaultPaths()
 	cmd := &cobra.Command{
 		Use:   "start",
 		Short: "Start the web service in the background",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runServiceStart(cmd.Context(), cmd.OutOrStdout(), host, port, paths, terminalEnabled)
+			return runServiceStart(cmd.Context(), cmd.OutOrStdout(), host, port, paths, terminalEnabled, browserEnabled)
 		},
 	}
 	cmd.Flags().StringVar(&host, "host", "127.0.0.1", "address to bind; non-local addresses require a password")
 	cmd.Flags().StringVar(&port, "port", "3484", "TCP port to listen on")
+	cmd.Flags().BoolVar(&browserEnabled, "enable-browser", false, "enable host Chromium and require web sign-in")
 	cmd.Flags().BoolVar(&terminalEnabled, "enable-terminal", false, "enable the host shell and require web sign-in")
 	cmd.Flags().StringVar(&paths.DataDir, "data-dir", paths.DataDir, "Maestro data directory")
 	cmd.Flags().StringVar(&paths.ConfigFile, "config-file", paths.ConfigFile, "Global configuration file")
@@ -106,7 +107,7 @@ func readState(dataDir string) (serviceState, bool) {
 // override it to point at a freshly built maestro binary.
 var serviceExecutable = os.Executable
 
-func runServiceStart(ctx context.Context, out io.Writer, host, port string, paths config.Paths, terminalEnabled bool) error {
+func runServiceStart(ctx context.Context, out io.Writer, host, port string, paths config.Paths, terminalEnabled, browserEnabled bool) error {
 	if err := validatePort(port); err != nil {
 		return err
 	}
@@ -117,7 +118,7 @@ func runServiceStart(ctx context.Context, out io.Writer, host, port string, path
 		return fmt.Errorf("the web service is already running (pid %d) at %s", state.PID, displayURL(state.Host, state.Port))
 	}
 	password := ""
-	if terminalEnabled || !web.IsLoopbackHost(host) {
+	if terminalEnabled || browserEnabled || !web.IsLoopbackHost(host) {
 		var err error
 		if password, err = web.GeneratePassword(); err != nil {
 			return err
@@ -131,6 +132,9 @@ func runServiceStart(ctx context.Context, out io.Writer, host, port string, path
 		"serve",
 		"--host", host, "--port", port,
 		"--data-dir", paths.DataDir, "--config-file", paths.ConfigFile,
+	}
+	if browserEnabled {
+		args = append(args, "--enable-browser")
 	}
 	if terminalEnabled {
 		args = append(args, "--enable-terminal")

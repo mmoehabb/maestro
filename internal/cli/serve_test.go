@@ -53,7 +53,7 @@ func runServeUntilReady(t *testing.T, host, port string, paths config.Paths, out
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- runServe(ctx, out, host, port, paths, false) }()
+	go func() { done <- runServe(ctx, out, host, port, paths, false, false) }()
 	if err := probeWeb(ctx, probeBase(host, port), 10*time.Second); err != nil {
 		cancel()
 		t.Fatalf("serve did not become ready: %v", err)

@@ -28,7 +28,7 @@ func TestWebServiceLifecycle(t *testing.T) {
 	port := freePort(t)
 
 	start := &syncBuf{}
-	if err := runServiceStart(context.Background(), start, "0.0.0.0", port, paths, true); err != nil {
+	if err := runServiceStart(context.Background(), start, "0.0.0.0", port, paths, true, false); err != nil {
 		t.Fatalf("service start: %v", err)
 	}
 	text := start.String()
@@ -43,7 +43,7 @@ func TestWebServiceLifecycle(t *testing.T) {
 	}
 
 	// A second start must refuse while the service is running.
-	if err := runServiceStart(context.Background(), &syncBuf{}, "127.0.0.1", port, paths, false); err == nil {
+	if err := runServiceStart(context.Background(), &syncBuf{}, "127.0.0.1", port, paths, false, false); err == nil {
 		t.Fatal("duplicate start accepted")
 	}
 

@@ -46,6 +46,7 @@
           <button id="listModeBtn" type="button" aria-pressed="true">List</button>
           <button id="boardModeBtn" type="button" aria-pressed="false">Board</button>
         </div>
+        <button id="openBrowser" type="button" hidden>Browser</button>
         <button id="showHostTerminal" class="ghost" type="button" aria-controls="hostPanel" aria-expanded="false" hidden>Terminal</button>
       </header>
       <section id="loginView" class="view hidden">
@@ -91,6 +92,7 @@
             <div id="taskBadges" class="badges"></div>
             <div id="taskActions" class="actions"></div>
             <button id="showDiff" class="ghost">Diff</button>
+            <button id="sessionBrowser" type="button" hidden>Browser</button>
             <button id="showHostTerminalInSession" class="icon-btn" type="button" aria-label="Host terminal" aria-controls="hostPanel" aria-expanded="false" hidden></button>
             <button id="fullscreenBtn" class="icon-btn" aria-label="Full screen" title="Full screen">&#9974;</button>
             <div id="actionsWrap" class="actions-wrap">
@@ -128,6 +130,21 @@
           <div id="hostTerminal" aria-label="Remote shell"></div>
         </div>
       </section>
+    <dialog id="hostBrowser" aria-label="Host browser">
+        <form id="browserNav">
+          <button type="button" data-browser="back" aria-label="Back">←</button>
+          <button type="button" data-browser="forward" aria-label="Forward">→</button>
+          <button type="button" data-browser="reload" aria-label="Reload">↻</button>
+          <input id="browserAddress" aria-label="Address" placeholder="localhost:3000" autocomplete="off" required>
+          <button>Go</button>
+          <button type="button" id="browserExpand">Expand</button>
+          <button type="button" id="browserHide">Hide</button>
+          <button type="button" id="browserEnd">End</button>
+        </form>
+        <span id="browserStatus" role="status"></span>
+        <canvas id="browserScreen" tabindex="0" aria-label="Interactive host browser"></canvas>
+        <input id="browserTyping" aria-label="Type into remote page" placeholder="Type into remote page" autocomplete="off">
+      </dialog>
     </main>
     <aside id="diffPanel" aria-label="Worktree diff" hidden>
       <div id="diffSplitter"></div>
@@ -307,6 +324,7 @@
 </div>
 <script src="/assets/vendor/xterm.min.js"></script>
 <script src="/assets/vendor/xterm-addon-fit.min.js"></script>
+<script src="/assets/browser.js"></script>
 <script src="/assets/app.js"></script>
 </body>
 </html>

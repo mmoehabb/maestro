@@ -32,6 +32,24 @@ func taskPrefix(projectID, taskID int64) string {
 		"/tasks/" + strconv.FormatInt(taskID, 10)
 }
 
+func TestWebPRDraft(t *testing.T) {
+	t.Setenv("MAESTRO_TEST_HELPER", "1")
+	configureFakeAgentRace(t)
+	ts := newTestServer(t, AuthOptions{})
+	projectID, taskID := setupTask(t, ts.URL, testutil.Repo(t))
+	prefix := ts.URL + taskPrefix(projectID, taskID)
+	c := client(t)
+	status, body := request(t, c, http.MethodGet, prefix+"/pr-draft", "")
+	if status != http.StatusOK {
+		t.Fatalf("draft: %d %s", status, body)
+	}
+	draft := decodeJSON(t, body)
+	if draft["title"] != "Web check" || draft["base"] != "main" || draft["head"] == "" || draft["head_sha"] == "" ||
+		!strings.Contains(fmt.Sprint(draft["body"]), "## Goal\n\nhello") {
+		t.Fatalf("unexpected draft: %v", draft)
+	}
+}
+
 func TestWebSwitchAgentFresh(t *testing.T) {
 	t.Setenv("MAESTRO_TEST_HELPER", "1")
 	configureFakeAgentRace(t)

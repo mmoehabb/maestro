@@ -14,6 +14,11 @@ func Head(ctx context.Context, path string) (string, error) {
 }
 
 func Push(ctx context.Context, path, branch string) error {
+	return PushCommit(ctx, path, branch, "")
+}
+
+// PushCommit pushes the reviewed SHA when one is supplied.
+func PushCommit(ctx context.Context, path, branch, expectedHead string) error {
 	actual, err := run(ctx, path, "symbolic-ref", "--short", "HEAD")
 	if err != nil {
 		return err
@@ -21,12 +26,29 @@ func Push(ctx context.Context, path, branch string) error {
 	if actual != branch {
 		return fmt.Errorf("worktree is on %s, expected %s", actual, branch)
 	}
-	_, err = run(ctx, path, "push", "--set-upstream", "origin", "HEAD:refs/heads/"+branch)
+	source := "HEAD"
+	if expectedHead != "" {
+		head, err := Head(ctx, path)
+		if err != nil {
+			return err
+		}
+		if head != expectedHead {
+			return fmt.Errorf("branch changed since review; close and reopen Create PR to review the latest commits")
+		}
+		source = head
+	}
+	// An agent may commit after the comparison. Push the reviewed SHA even then.
+	_, err = run(ctx, path, "push", "--set-upstream", "origin", source+":refs/heads/"+branch)
+	if err != nil || expectedHead == "" {
+		return err
+	}
+	// Git only sets tracking automatically when the push source is a branch.
+	_, err = run(ctx, path, "branch", "--set-upstream-to=origin/"+branch, branch)
 	return err
 }
 
-func Commits(ctx context.Context, path, base string) (string, error) {
-	return run(ctx, path, "log", "--oneline", base+"..HEAD", "--")
+func Commits(ctx context.Context, path, base, head string) (string, error) {
+	return run(ctx, path, "log", "--oneline", base+".."+head, "--")
 }
 
 // PRBase resolves named local/remote bases; commit-only tasks must supply a base.

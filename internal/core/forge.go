@@ -152,6 +152,9 @@ func (s *TaskService) workflow(ctx context.Context, task store.Task, action stri
 			return task, err
 		}
 	case "pr":
+		if pr != nil && opts.ExpectedHead != "" {
+			return task, fmt.Errorf("a PR already exists; close and reopen Create PR to view it")
+		}
 		if pr == nil {
 			if err := s.checkpointReady(ctx, task); err != nil {
 				return task, err
@@ -166,7 +169,7 @@ func (s *TaskService) workflow(ctx context.Context, task store.Task, action stri
 			if opts.BodySet || opts.Body != "" {
 				in.Body = opts.Body
 			}
-			if err = git.Push(ctx, task.Worktree, task.Branch); err != nil {
+			if err = git.PushCommit(ctx, task.Worktree, task.Branch, opts.ExpectedHead); err != nil {
 				return task, err
 			}
 			task.Lifecycle = "pushed"
@@ -268,7 +271,11 @@ func (s *TaskService) PRDescription(ctx context.Context, task store.Task, base s
 			return forge.NewPR{}, err
 		}
 	}
-	commits, err := git.Commits(ctx, task.Worktree, task.BaseBranch)
+	head, err := git.Head(ctx, task.Worktree)
+	if err != nil {
+		return forge.NewPR{}, err
+	}
+	commits, err := git.Commits(ctx, task.Worktree, task.BaseBranch, head)
 	if err != nil {
 		return forge.NewPR{}, err
 	}
@@ -289,5 +296,5 @@ func (s *TaskService) PRDescription(ctx context.Context, task store.Task, base s
 		body.WriteString("\n## Handoff summary\n\n" + string(summary) + "\n")
 	}
 	body.WriteString("\n## Commits\n\n" + commits + "\n")
-	return forge.NewPR{Title: task.Title, Body: body.String(), Head: task.Branch, Base: base}, nil
+	return forge.NewPR{Title: task.Title, Body: body.String(), Head: task.Branch, Base: base, HeadSHA: head}, nil
 }

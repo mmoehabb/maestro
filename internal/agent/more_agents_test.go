@@ -91,7 +91,7 @@ func TestNewAgentPresetsAndCommands(t *testing.T) {
 			if !ok {
 				t.Fatalf("missing preset %q", tc.name)
 			}
-			if preset.Cmd != tc.cmd || preset.ManualPrompt != tc.manualPrompt || preset.GenerateSessionID {
+			if preset.Executable() != tc.cmd || preset.ManualPrompt != tc.manualPrompt || preset.GenerateSessionID {
 				t.Fatalf("unexpected preset %q: %+v", tc.name, preset)
 			}
 			g := Generic{Name: tc.name, Config: preset}
@@ -426,7 +426,7 @@ func TestGooseDiscoveryCLIAndSQLiteFallback(t *testing.T) {
 		if err := os.WriteFile(script, []byte(content), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		g := Generic{Name: "goose", Config: config.Agent{Preset: "goose", Cmd: script}}
+		g := Generic{Name: "goose", Config: config.Agent{Preset: "goose", Cmd: []string{script}}}
 		if id, err := g.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "wanted-id" {
 			t.Fatalf("CLI discovery got %q, %v", id, err)
 		}
@@ -460,7 +460,7 @@ func TestGooseDiscoveryCLIAndSQLiteFallback(t *testing.T) {
 		}
 	}
 
-	gFallback := Generic{Name: "goose", Config: config.Agent{Preset: "goose", Cmd: filepath.Join(t.TempDir(), "absent-goose")}}
+	gFallback := Generic{Name: "goose", Config: config.Agent{Preset: "goose", Cmd: []string{filepath.Join(t.TempDir(), "absent-goose")}}}
 	if id, err := gFallback.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "db-wanted" {
 		t.Fatalf("DB fallback got %q, %v", id, err)
 	}
@@ -652,7 +652,7 @@ func TestAuggieDiscoveryCLIJSON(t *testing.T) {
 		if err := os.WriteFile(script, []byte(content), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		g := Generic{Name: "auggie", Config: config.Agent{Preset: "auggie", Cmd: script}}
+		g := Generic{Name: "auggie", Config: config.Agent{Preset: "auggie", Cmd: []string{script}}}
 		if id, err := g.DiscoverSession(ctx, worktree, DiscoveryWindow{Start: now.Add(-time.Second)}); err != nil || id != "wanted-id" {
 			t.Fatalf("CLI discovery got %q, %v", id, err)
 		}

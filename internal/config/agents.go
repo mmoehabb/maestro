@@ -84,3 +84,13 @@ func resolveAgentPresets(values, presets map[string]any) error {
 	}
 	return nil
 }
+
+func normalizeAgentCommands(values map[string]any) {
+	agents, _ := values["agents"].(map[string]any)
+	for _, raw := range agents {
+		fields, _ := raw.(map[string]any)
+		if command, ok := fields["cmd"].(string); ok {
+			fields["cmd"] = []string{command}
+		}
+	}
+}

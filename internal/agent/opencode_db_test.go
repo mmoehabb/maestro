@@ -87,7 +87,7 @@ func TestOpenCodeNativeFallback(t *testing.T) {
 		t.Fatal(id, err)
 	}
 	// A failed CLI command uses the same fallback that empty JSON output uses.
-	a := nativeAdapter{Generic: Generic{Name: "work-opencode", Config: config.Agent{Preset: "opencode", Cmd: filepath.Join(t.TempDir(), "absent")}}}
+	a := nativeAdapter{Generic: Generic{Name: "work-opencode", Config: config.Agent{Preset: "opencode", Cmd: []string{filepath.Join(t.TempDir(), "absent")}}}}
 	transcript, err := a.Read(ctx, "wanted", dir)
 	if err != nil {
 		t.Fatal(err)

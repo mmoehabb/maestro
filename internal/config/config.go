@@ -18,7 +18,7 @@ var defaults []byte
 
 type Agent struct {
 	Preset            string   `toml:"preset,omitempty"`
-	Cmd               string   `toml:"cmd"`
+	Cmd               []string `toml:"cmd"`
 	New               []string `toml:"new"`
 	Resume            []string `toml:"resume"`
 	GenerateSessionID bool     `toml:"generate_session_id"`
@@ -26,6 +26,14 @@ type Agent struct {
 	ManualPrompt      bool     `toml:"manual_prompt"`
 	SessionFile       string   `toml:"session_file"`
 	InputHints        []string `toml:"input_hints"`
+}
+
+// Executable returns the configured command name or path.
+func (a Agent) Executable() string {
+	if len(a.Cmd) == 0 {
+		return ""
+	}
+	return a.Cmd[0]
 }
 
 type Config struct {
@@ -105,6 +113,7 @@ func Load(paths Paths, repo string) (Config, error) {
 	if err := resolveAgentPresets(values, presets); err != nil {
 		return Config{}, err
 	}
+	normalizeAgentCommands(values)
 	b, err := toml.Marshal(values)
 	if err != nil {
 		return Config{}, err
@@ -181,7 +190,7 @@ func (c Config) Validate() error {
 		if len(a.SessionCreate) > 0 && (a.GenerateSessionID || a.SessionFile != "" || len(a.Resume) == 0) {
 			return fmt.Errorf("agent %s session_create requires resume arguments and cannot be combined with other session ID sources", id)
 		}
-		if strings.TrimSpace(id) == "" || strings.TrimSpace(a.Cmd) == "" {
+		if strings.TrimSpace(id) == "" || strings.TrimSpace(a.Executable()) == "" {
 			return fmt.Errorf("agent %q needs a command", id)
 		}
 		for _, arg := range append(append([]string{}, a.New...), a.Resume...) {

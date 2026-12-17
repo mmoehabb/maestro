@@ -22,7 +22,7 @@ func (g Generic) CreateSession(ctx context.Context, dir string) (string, error) 
 	if len(g.Config.SessionCreate) == 0 {
 		return "", errors.New("no session creation command configured")
 	}
-	cmd := exec.CommandContext(ctx, g.Config.Cmd, g.Config.SessionCreate...)
+	cmd := exec.CommandContext(ctx, g.Config.Executable(), g.Config.SessionCreate...)
 	cmd.Dir = dir
 	cmd.WaitDelay = time.Second
 	b, err := cmd.Output()
@@ -93,7 +93,7 @@ func (g Generic) DiscoverSession(ctx context.Context, dir string, window Discove
 		if g.Config.Preset == "crush" {
 			args = []string{"session", "list", "--json"}
 		}
-		cmd := exec.CommandContext(ctx, g.Config.Cmd, args...)
+		cmd := exec.CommandContext(ctx, g.Config.Executable(), args...)
 		cmd.Dir = dir
 		cmd.WaitDelay = time.Second
 		var out limitedBuffer
@@ -210,7 +210,7 @@ func (g Generic) DiscoverSession(ctx context.Context, dir string, window Discove
 			}
 		}
 	case "opencode":
-		cmd := exec.CommandContext(ctx, g.Config.Cmd, "session", "list", "--format", "json")
+		cmd := exec.CommandContext(ctx, g.Config.Executable(), "session", "list", "--format", "json")
 		cmd.Dir = dir
 		cmd.WaitDelay = time.Second
 		var out limitedBuffer
@@ -252,13 +252,13 @@ func (g Generic) DiscoverSession(ctx context.Context, dir string, window Discove
 	case "vibe":
 		return discoverVibe(ctx, home, dir, window)
 	case "goose":
-		return discoverGoose(ctx, g.Config.Cmd, home, dir, window)
+		return discoverGoose(ctx, g.Config.Executable(), home, dir, window)
 	case "kiro":
 		return discoverKiro(ctx, home, dir, window)
 	case "droid":
 		return discoverDroid(ctx, home, dir, window)
 	case "auggie":
-		return discoverAuggie(ctx, g.Config.Cmd, dir, window)
+		return discoverAuggie(ctx, g.Config.Executable(), dir, window)
 	}
 	return "", nil
 }

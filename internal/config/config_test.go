@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/pelletier/go-toml/v2"
 )
 
 func TestLayers(t *testing.T) {
@@ -21,7 +23,7 @@ func TestLayers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.DefaultAgent != "custom" || c.Editor != "nvim" || c.Agents["codex"].Cmd != "local-codex" || len(c.Agents["codex"].Resume) != 3 {
+	if c.DefaultAgent != "custom" || c.Editor != "nvim" || c.Agents["codex"].Executable() != "local-codex" || len(c.Agents["codex"].Resume) != 3 {
 		t.Fatalf("bad merge: %+v", c)
 	}
 	if len(c.Worktree.Copy) != 0 || c.Worktree.Root != filepath.Join(dir, "worktrees") {
@@ -42,7 +44,7 @@ func TestExternalAgentCatalog(t *testing.T) {
 default_agent = "work"
 [agents.work]
 preset = "codex"
-cmd = "catalog-codex"
+cmd = ["catalog-codex", "--catalog"]
 [agents.personal]
 preset = "codex"
 `)
@@ -50,33 +52,83 @@ preset = "codex"
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.Agents) != 2 || c.DefaultAgent != "work" || c.Agents["work"].Cmd != "catalog-codex" || c.Agents["personal"].Cmd != "codex" {
+	if len(c.Agents) != 2 || c.DefaultAgent != "work" || !reflect.DeepEqual(c.Agents["work"].Cmd, []string{"catalog-codex", "--catalog"}) || c.Agents["personal"].Executable() != "codex" {
 		t.Fatalf("unexpected replacement catalog: %+v", c.Agents)
 	}
 	write(paths.ConfigFile, `
 [agents.work]
-cmd = "global-codex"
+cmd = ["global-codex", "--global"]
 input_hints = []
 [agents.wrapper]
 preset = "aider"
 manual_prompt = false
 `)
+	c, err = Load(paths, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Agents["work"].Cmd; !reflect.DeepEqual(got, []string{"global-codex", "--global"}) {
+		t.Fatalf("global command = %q", got)
+	}
 	write(filepath.Join(dir, ".maestro.toml"), `
 default_agent = "work"
 [agents.work]
 cmd = "local-codex"
 [agents.local]
-cmd = "local-agent"
+cmd = ["local-agent", "two words", ""]
 `)
 	c, err = Load(paths, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	work, wrapper, local := c.Agents["work"], c.Agents["wrapper"], c.Agents["local"]
-	if len(c.Agents) != 4 || work.Preset != "codex" || work.Cmd != "local-codex" || len(work.Resume) != 3 ||
+	if len(c.Agents) != 4 || work.Preset != "codex" || !reflect.DeepEqual(work.Cmd, []string{"local-codex"}) || len(work.Resume) != 3 ||
 		work.InputHints == nil || len(work.InputHints) != 0 || wrapper.ManualPrompt || !wrapper.GenerateSessionID ||
-		local.Preset != "" || local.Cmd != "local-agent" {
+		local.Preset != "" || !reflect.DeepEqual(local.Cmd, []string{"local-agent", "two words", ""}) {
 		t.Fatalf("unexpected layered catalog: %+v", c.Agents)
+	}
+}
+
+func TestEffectiveAgentCommandRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	paths := Paths{ConfigFile: filepath.Join(dir, "config.toml"), DataDir: dir}
+	write := func(data []byte) {
+		t.Helper()
+		if err := os.WriteFile(paths.ConfigFile, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write([]byte("[agents.custom]\ncmd = ['opencode', 'mini']"))
+	cfg, err := Load(paths, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := toml.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(data)
+	reloaded, err := Load(paths, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reloaded.Agents["custom"].Cmd; !reflect.DeepEqual(got, []string{"opencode", "mini"}) {
+		t.Fatalf("reloaded cmd = %q", got)
+	}
+}
+
+func TestInvalidAgentCommands(t *testing.T) {
+	for _, command := range []string{"[]", "[' ']", "42", "['opencode', 42]", "{ executable = 'opencode' }"} {
+		t.Run(command, func(t *testing.T) {
+			dir := t.TempDir()
+			paths := Paths{ConfigFile: filepath.Join(dir, "config.toml"), DataDir: dir}
+			if err := os.WriteFile(paths.ConfigFile, []byte("[agents.custom]\ncmd = "+command), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Load(paths, ""); err == nil {
+				t.Fatalf("accepted cmd = %s", command)
+			}
+		})
 	}
 }
 

@@ -62,7 +62,7 @@ func TestDetachReattachAndCLIMutations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Config.Agents["fake"] = config.Agent{Cmd: exe, New: []string{"-test.run=^TestDaemonAgentHelper$", "--", "new", "{{.SessionID}}"}, Resume: []string{"-test.run=^TestDaemonAgentHelper$", "--", "resume", "{{.SessionID}}"}, GenerateSessionID: true}
+	s.Config.Agents["fake"] = config.Agent{Cmd: []string{exe}, New: []string{"-test.run=^TestDaemonAgentHelper$", "--", "new", "{{.SessionID}}"}, Resume: []string{"-test.run=^TestDaemonAgentHelper$", "--", "resume", "{{.SessionID}}"}, GenerateSessionID: true}
 	var tasks []store.Task
 	for _, title := range []string{"one", "two", "three"} {
 		task, e := s.Create(ctx, core.NewTask{Title: title, Agent: "fake"})

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"text/template"
 
@@ -26,7 +27,7 @@ type Generic struct {
 
 func (g Generic) ID() string { return g.Name }
 
-func (g Generic) Detect() (string, error) { return exec.LookPath(g.Config.Cmd) }
+func (g Generic) Detect() (string, error) { return exec.LookPath(g.Config.Executable()) }
 
 func (g Generic) ValidatePrompt(prompt string) error {
 	if prompt != "" && g.Config.ManualPrompt {
@@ -69,7 +70,10 @@ func (g Generic) Command(ctx context.Context, spec LaunchSpec) (*exec.Cmd, error
 	if !delivered {
 		return nil, fmt.Errorf("agent %s %s template cannot deliver the prompt; include {{.Prompt}} or configure manual_prompt = true", g.Name, mode)
 	}
-	cmd := exec.CommandContext(ctx, g.Config.Cmd, rendered...)
+	if len(g.Config.Cmd) == 0 {
+		return nil, fmt.Errorf("agent %q needs a command", g.Name)
+	}
+	cmd := exec.CommandContext(ctx, g.Config.Cmd[0], slices.Concat(g.Config.Cmd[1:], rendered)...)
 	cmd.Dir = spec.Dir
 	cmd.Env = append(os.Environ(), spec.Env...)
 	return cmd, nil

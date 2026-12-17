@@ -42,8 +42,31 @@ func TestCommands(t *testing.T) {
 	}
 }
 
+func TestCommandPrefixArguments(t *testing.T) {
+	g := Generic{Name: "custom", Config: config.Agent{
+		Cmd:    []string{"opencode", "mini", "--label", "two words", ""},
+		New:    []string{"{{.Prompt}}"},
+		Resume: []string{"--session", "{{.SessionID}}"},
+	}}
+	for _, tc := range []struct {
+		spec LaunchSpec
+		want []string
+	}{
+		{LaunchSpec{Prompt: "hello"}, []string{"opencode", "mini", "--label", "two words", "", "hello"}},
+		{LaunchSpec{SessionID: "saved"}, []string{"opencode", "mini", "--label", "two words", "", "--session", "saved"}},
+	} {
+		cmd, err := g.Command(t.Context(), tc.spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(cmd.Args, tc.want) {
+			t.Fatalf("got %q, want %q", cmd.Args, tc.want)
+		}
+	}
+}
+
 func TestBadTemplateAndUnsupportedResume(t *testing.T) {
-	for _, cfg := range []config.Agent{{Cmd: "fake", Resume: []string{"{{.Missing}}"}}, {Cmd: "fake"}} {
+	for _, cfg := range []config.Agent{{Cmd: []string{"fake"}, Resume: []string{"{{.Missing}}"}}, {Cmd: []string{"fake"}}} {
 		g := Generic{Name: "fake", Config: cfg}
 		if _, err := g.Command(context.Background(), LaunchSpec{SessionID: "abc"}); err == nil {
 			t.Fatal("expected error")
@@ -117,7 +140,7 @@ func TestPromptDeliveryUsesSelectedRenderedTemplate(t *testing.T) {
 			{"flag", "--prompt={{.Prompt}}", false},
 		} {
 			t.Run(fmt.Sprintf("new=%t/%s", fresh, tc.name), func(t *testing.T) {
-				cfg := config.Agent{Cmd: "fake", New: []string{"{{.Prompt}}"}, Resume: []string{"{{.Prompt}}"}}
+				cfg := config.Agent{Cmd: []string{"fake"}, New: []string{"{{.Prompt}}"}, Resume: []string{"{{.Prompt}}"}}
 				if fresh {
 					cfg.New = []string{tc.arg}
 				} else {
@@ -131,7 +154,7 @@ func TestPromptDeliveryUsesSelectedRenderedTemplate(t *testing.T) {
 		}
 	}
 	// Ordinary resume without a new prompt remains valid.
-	_, err := (Generic{Name: "custom", Config: config.Agent{Cmd: "fake", Resume: []string{"--resume", "{{.SessionID}}"}}}).Command(context.Background(), LaunchSpec{SessionID: "saved"})
+	_, err := (Generic{Name: "custom", Config: config.Agent{Cmd: []string{"fake"}, Resume: []string{"--resume", "{{.SessionID}}"}}}).Command(context.Background(), LaunchSpec{SessionID: "saved"})
 	if err != nil {
 		t.Fatal(err)
 	}

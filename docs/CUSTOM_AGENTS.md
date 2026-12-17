@@ -45,7 +45,7 @@ its actual interactive new/resume commands:
 
 ```toml
 [agents.my-agent]
-cmd = "my-agent"
+cmd = ["my-agent", "--profile", "work"]
 new = ["--session-id", "{{.SessionID}}", "{{.Prompt}}"]
 resume = ["--resume", "{{.SessionID}}", "{{.Prompt}}"]
 generate_session_id = true
@@ -53,10 +53,16 @@ input_hints = ["Approve?", "Allow command?"]
 ```
 
 Start with `maestro new "Fix login" -a my-agent`, then open `maestro`. The agent
-runs in that task's worktree. Each array entry is one argument; empty rendered
-arguments are omitted. Maestro does not invoke a shell, split quoted strings,
-expand `$VARIABLES`, or interpret pipes. Put executable flags in `new`/`resume`,
-not in `cmd`. An absolute executable path is supported.
+runs in that task's worktree. The first `cmd` entry is the executable name or
+path. The remaining entries are literal arguments placed before the rendered
+`new` or `resume` arguments. For example, `cmd = ["opencode", "mini"]` launches
+`opencode mini` when there are no additional launch arguments. A single string
+such as `cmd = "my-agent"` also works for an executable name or path.
+
+Each array entry is passed as one argument, including entries with spaces.
+Empty rendered template arguments are omitted. Maestro launches the process
+directly without a shell. Session creation, native session discovery, and
+transcript export use the executable alone with their own arguments.
 
 Templates receive `.Dir` (worktree), `.SessionID`, `.Prompt`, `.Env`, and
 `.NewSession`. The child also receives `MAESTRO_TASK` and `MAESTRO_SESSION_ID`.

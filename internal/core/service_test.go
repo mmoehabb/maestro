@@ -17,7 +17,7 @@ func TestSlug(t *testing.T) {
 }
 
 func TestManualPromptRejectedBeforeProvisioning(t *testing.T) {
-	s := &TaskService{Config: config.Config{Agents: map[string]config.Agent{"kimi": {Cmd: "kimi", ManualPrompt: true}}}}
+	s := &TaskService{Config: config.Config{Agents: map[string]config.Agent{"kimi": {Cmd: []string{"kimi"}, ManualPrompt: true}}}}
 	// No store or repository: validation must finish before either is touched.
 	if _, err := s.create(context.Background(), NewTask{Title: "Test", Agent: "kimi", Prompt: "fix it"}); err == nil || !strings.Contains(err.Error(), "manual prompt entry") {
 		t.Fatalf("expected actionable prompt error, got %v", err)

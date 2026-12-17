@@ -386,7 +386,7 @@ Custom agents can write their ID to a worktree-relative `session_file`, or opt i
 
 ```toml
 [agents.custom]
-cmd = "my-agent"
+cmd = ["my-agent", "--profile", "work"]
 generate_session_id = true
 new = ["--session-id", "{{.SessionID}}", "{{.Prompt}}"]
 resume = ["--resume", "{{.SessionID}}", "{{.Prompt}}"]
@@ -394,7 +394,7 @@ input_hints = ["Approve?"]
 # Alternative to generate_session_id: session_file = ".maestro/session-id"
 ```
 
-Argument templates render directly into argv; empty arguments are dropped and prompts are never interpreted by a shell. `MAESTRO_TASK` and `MAESTRO_SESSION_ID` are also available to the child process. Stateless custom agents with no resume arguments restart as new processes.
+Use a string for the executable alone, or an array with the executable followed by fixed arguments. Maestro passes the fixed arguments before the `new` or `resume` arguments on interactive launches. Argument templates render directly into argv; empty arguments are dropped and prompts are never interpreted by a shell. `MAESTRO_TASK` and `MAESTRO_SESSION_ID` are also available to the child process. Stateless custom agents with no resume arguments restart as new processes.
 
 Agents that allocate IDs through a separate command can instead use `session_create = ["create-chat"]`. Maestro runs those literal arguments with the configured executable in the task worktree before the first launch, captures the single ID from stdout, and supplies it as `{{.SessionID}}`. It does not run that command when resuming. This setting requires resume arguments and cannot be combined with `generate_session_id` or `session_file`.
 

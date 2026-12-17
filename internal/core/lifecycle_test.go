@@ -27,7 +27,7 @@ func TestArchiveRunningTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Store.Close()
-	s.Config.Agents["fake"] = config.Agent{Cmd: exe, New: []string{"-test.run=TestAgentProcess", "--", "new", "{{.SessionID}}"}, GenerateSessionID: true}
+	s.Config.Agents["fake"] = config.Agent{Cmd: []string{exe}, New: []string{"-test.run=TestAgentProcess", "--", "new", "{{.SessionID}}"}, GenerateSessionID: true}
 	task, err := s.Create(ctx, core.NewTask{Title: "archive", Agent: "fake"})
 	if err != nil {
 		t.Fatal(err)

@@ -28,7 +28,7 @@ func portableOpen(t *testing.T, root string, paths config.Paths) *core.TaskServi
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Config.Agents["fake"] = config.Agent{Cmd: exe, New: []string{"-test.run=^TestAgentProcess$", "--", "new", "{{.SessionID}}", "{{.Prompt}}"}, Resume: []string{"-test.run=^TestAgentProcess$", "--", "resume", "{{.SessionID}}", "{{.Prompt}}"}, GenerateSessionID: true}
+	s.Config.Agents["fake"] = config.Agent{Cmd: []string{exe}, New: []string{"-test.run=^TestAgentProcess$", "--", "new", "{{.SessionID}}", "{{.Prompt}}"}, Resume: []string{"-test.run=^TestAgentProcess$", "--", "resume", "{{.SessionID}}", "{{.Prompt}}"}, GenerateSessionID: true}
 	s.Config.Activity.IdleAfter = "80ms"
 	return s
 }
@@ -134,7 +134,7 @@ func TestPortableTaskRoundTrip(t *testing.T) {
 			t.Cleanup(func() { _ = r.Close() })
 			preset := b.Config.Agents["fake"]
 			unavailable := preset
-			unavailable.Cmd = filepath.Join(t.TempDir(), "missing-agent")
+			unavailable.Cmd = []string{filepath.Join(t.TempDir(), "missing-agent")}
 			b.Config.Agents["fake"] = unavailable
 			if _, err = r.Start(restored, 120, 32, false); err == nil {
 				t.Fatal("missing agent started")

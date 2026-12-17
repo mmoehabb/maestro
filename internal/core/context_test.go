@@ -326,7 +326,7 @@ func contextRuntimeForAgent(t *testing.T, agentName string) (*core.TaskService, 
 	}
 	t.Cleanup(func() { _ = s.Store.Close() })
 	for _, name := range []string{"codex", "agy"} {
-		s.Config.Agents[name] = config.Agent{Preset: name, Cmd: exe, GenerateSessionID: true, New: []string{"-test.run=^TestContextAgentProcess$", "--", name, "new", "{{.SessionID}}", "{{.Prompt}}"}, Resume: []string{"-test.run=^TestContextAgentProcess$", "--", name, "resume", "{{.SessionID}}", "{{.Prompt}}"}}
+		s.Config.Agents[name] = config.Agent{Preset: name, Cmd: []string{exe}, GenerateSessionID: true, New: []string{"-test.run=^TestContextAgentProcess$", "--", name, "new", "{{.SessionID}}", "{{.Prompt}}"}, Resume: []string{"-test.run=^TestContextAgentProcess$", "--", name, "resume", "{{.SessionID}}", "{{.Prompt}}"}}
 	}
 	s.Config.Agents[agentName] = s.Config.Agents["codex"]
 	s.Config.Activity.IdleAfter = "100ms"
@@ -510,7 +510,7 @@ func TestSwitchPreflightAndPendingRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	awaitPane(t, p, term.Done, "ready codex new")
-	s.Config.Agents["missing"] = config.Agent{Cmd: filepath.Join(t.TempDir(), "absent")}
+	s.Config.Agents["missing"] = config.Agent{Cmd: []string{filepath.Join(t.TempDir(), "absent")}}
 	if _, err = r.Switch(ctx, task, "missing", 80, 24, false); err == nil {
 		t.Fatal("missing executable accepted")
 	}
@@ -1038,7 +1038,7 @@ func TestGenericHandoffAcknowledgesLiveStartup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Config.Agents["fake"] = config.Agent{Cmd: exe, GenerateSessionID: true, New: []string{"-test.run=^TestAgentProcess$", "--", "new", "{{.SessionID}}", "{{.Prompt}}"}, Resume: []string{"-test.run=^TestAgentProcess$", "--", "resume", "{{.SessionID}}", "{{.Prompt}}"}}
+	s.Config.Agents["fake"] = config.Agent{Cmd: []string{exe}, GenerateSessionID: true, New: []string{"-test.run=^TestAgentProcess$", "--", "new", "{{.SessionID}}", "{{.Prompt}}"}, Resume: []string{"-test.run=^TestAgentProcess$", "--", "resume", "{{.SessionID}}", "{{.Prompt}}"}}
 	p, err := r.Switch(contextTestContext(t), task, "fake", 80, 24, false)
 	if err != nil {
 		t.Fatal(err)

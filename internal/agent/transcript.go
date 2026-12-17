@@ -80,7 +80,7 @@ func (a nativeAdapter) Read(ctx context.Context, id, dir string) (Transcript, er
 		}
 		return readJSONL(ctx, filepath.Join(home, ".gemini", "antigravity-cli", "brain", id, ".system_generated", "logs", "transcript.jsonl"), "agy")
 	case "opencode":
-		cmd := exec.CommandContext(ctx, a.Config.Cmd, "export", id)
+		cmd := exec.CommandContext(ctx, a.Config.Executable(), "export", id)
 		cmd.Dir = dir
 		cmd.WaitDelay = time.Second
 		var out limitedBuffer

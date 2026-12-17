@@ -69,7 +69,7 @@ func testThreeTasksRestoreNativeSessions(t *testing.T, createCommand bool) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s.Config.Agents["fake"] = config.Agent{Cmd: exe, New: []string{"-test.run=TestAgentProcess", "--", "new", "{{.SessionID}}", "{{.Prompt}}"}, Resume: []string{"-test.run=TestAgentProcess", "--", "resume", "{{.SessionID}}"}, GenerateSessionID: true}
+		s.Config.Agents["fake"] = config.Agent{Cmd: []string{exe}, New: []string{"-test.run=TestAgentProcess", "--", "new", "{{.SessionID}}", "{{.Prompt}}"}, Resume: []string{"-test.run=TestAgentProcess", "--", "resume", "{{.SessionID}}"}, GenerateSessionID: true}
 		if createCommand {
 			preset := s.Config.Agents["fake"]
 			preset.GenerateSessionID = false
@@ -210,13 +210,13 @@ func TestDirectoryWorkspaceConcurrentHandoffs(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Store.Close() })
 	preset := config.Agent{
-		Cmd: exe, GenerateSessionID: true,
+		Cmd: []string{exe}, GenerateSessionID: true,
 		New: []string{"-test.run=TestAgentProcess", "--", "new", "{{.SessionID}}", "{{.Prompt}}"},
 	}
 	s.Config.Agents["fake"] = preset
 	s.Config.Agents["codex"] = config.Agent{
 		Preset: "codex",
-		Cmd:    exe, New: []string{"-test.run=TestAgentProcess", "--", "new", "discovery", "{{.Prompt}}"},
+		Cmd:    []string{exe}, New: []string{"-test.run=TestAgentProcess", "--", "new", "discovery", "{{.Prompt}}"},
 	}
 	s.Config.Activity.IdleAfter = "80ms"
 	var tasks []store.Task

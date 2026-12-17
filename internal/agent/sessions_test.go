@@ -103,7 +103,10 @@ func TestCreateSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("MAESTRO_SESSION_CREATOR_HELPER", "1")
-	g := Generic{Name: "custom", Config: config.Agent{Cmd: exe, SessionCreate: []string{"-test.run=^TestSessionCreatorProcess$"}}}
+	g := Generic{Name: "custom", Config: config.Agent{Cmd: []string{exe, "--interactive-only"}, SessionCreate: []string{"-test.run=^TestSessionCreatorProcess$"}}}
+	if _, err := g.Detect(); err != nil {
+		t.Fatal(err)
+	}
 	for _, output := range []string{"native-id\r\n", "", "two\nlines", "not an id", "\x1b[32mid"} {
 		t.Setenv("MAESTRO_SESSION_CREATOR_OUTPUT", output)
 		id, err := g.CreateSession(context.Background(), t.TempDir())

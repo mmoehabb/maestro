@@ -33,7 +33,7 @@ func TestStreamServesReadOnlyFrames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Config.Agents["fake"] = config.Agent{Cmd: exe, New: []string{"-test.run=^TestDaemonAgentHelper$", "--", "new", "{{.SessionID}}"}, Resume: []string{"-test.run=^TestDaemonAgentHelper$", "--", "resume", "{{.SessionID}}"}, GenerateSessionID: true}
+	s.Config.Agents["fake"] = config.Agent{Cmd: []string{exe}, New: []string{"-test.run=^TestDaemonAgentHelper$", "--", "new", "{{.SessionID}}"}, Resume: []string{"-test.run=^TestDaemonAgentHelper$", "--", "resume", "{{.SessionID}}"}, GenerateSessionID: true}
 	task, err := s.Create(ctx, core.NewTask{Title: "stream", Agent: "fake"})
 	if err != nil {
 		t.Fatal(err)

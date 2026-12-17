@@ -234,7 +234,7 @@ func TestLocalOpenCodeExportCompatibility(t *testing.T) {
 	if err = db.QueryRowContext(ctx, `SELECT id,directory FROM session WHERE parent_id IS NULL ORDER BY time_created DESC LIMIT 1`).Scan(&id, &dir); err != nil {
 		t.Fatal(err)
 	}
-	a := nativeAdapter{Generic: Generic{Name: "opencode", Config: config.Agent{Preset: "opencode", Cmd: "opencode"}}}
+	a := nativeAdapter{Generic: Generic{Name: "opencode", Config: config.Agent{Preset: "opencode", Cmd: []string{"opencode"}}}}
 	result, err := a.Read(ctx, id, dir)
 	if err != nil {
 		t.Fatal("export/native compatibility:", err)

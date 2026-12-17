@@ -190,7 +190,7 @@ func newDoctorCmd() *cobra.Command {
 			for _, name := range names {
 				path, err := (agent.Generic{Name: name, Config: cfg.Agents[name]}).Detect()
 				if err != nil {
-					fmt.Fprintf(w, "%s: not found (%s)\n", name, cfg.Agents[name].Cmd)
+					fmt.Fprintf(w, "%s: not found (%s)\n", name, cfg.Agents[name].Executable())
 				} else {
 					fmt.Fprintf(w, "%s: %s %s\n", name, path, commandVersion(cmd.Context(), path))
 				}

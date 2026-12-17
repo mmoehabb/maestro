@@ -134,6 +134,8 @@ func TestHostTerminalShell(t *testing.T) {
 		return ws
 	}
 
+	// A second shell must survive the first shell exiting and still handle commands.
+	second := dial()
 	ws := dial()
 	if err := ws.WriteJSON(clientMessage{Type: "resize", Cols: 101, Rows: 39}); err != nil {
 		t.Fatal(err)
@@ -142,32 +144,40 @@ func TestHostTerminalShell(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		command = "cd & if not defined MAESTRO_WEB_PASSWORD echo clean\r\nexit 7\r\n"
 	}
-	if err := ws.WriteMessage(websocket.BinaryMessage, []byte(command)); err != nil {
-		t.Fatal(err)
-	}
-	var output strings.Builder
-	for {
-		kind, data, err := ws.ReadMessage()
-		if err != nil {
-			t.Fatalf("waiting for shell exit after output %q: %v", output.String(), err)
+	runToExit := func(ws *websocket.Conn, command string) string {
+		t.Helper()
+		if err := ws.WriteMessage(websocket.BinaryMessage, []byte(command)); err != nil {
+			t.Fatal(err)
 		}
-		if kind == websocket.BinaryMessage {
-			output.Write(data)
-			if err := ws.WriteJSON(clientMessage{Type: "ack"}); err != nil {
-				t.Fatalf("acknowledge shell output: %v", err)
+		var output strings.Builder
+		for {
+			kind, data, err := ws.ReadMessage()
+			if err != nil {
+				t.Fatalf("waiting for shell exit after output %q: %v", output.String(), err)
 			}
-			continue
+			if kind == websocket.BinaryMessage {
+				output.Write(data)
+				if err := ws.WriteJSON(clientMessage{Type: "ack"}); err != nil {
+					t.Fatalf("acknowledge shell output: %v", err)
+				}
+				continue
+			}
+			var event terminalEvent
+			if err := json.Unmarshal(data, &event); err != nil || event.Type != "exit" || event.ExitCode == nil || *event.ExitCode != 7 {
+				t.Fatalf("exit event %s: %v", data, err)
+			}
+			break
 		}
-		var event terminalEvent
-		if err := json.Unmarshal(data, &event); err != nil || event.Type != "exit" || event.ExitCode == nil || *event.ExitCode != 7 {
-			t.Fatalf("exit event %s: %v", data, err)
-		}
-		break
+		return output.String()
 	}
-	got := output.String()
+	got := runToExit(ws, command)
 	if !strings.Contains(got, home) || !strings.Contains(got, "clean\r") || strings.Contains(got, "must-not-leak") ||
 		(runtime.GOOS != "windows" && !strings.Contains(got, "39 101")) {
 		t.Fatalf("unexpected shell output %q", got)
+	}
+
+	if got := runToExit(second, command); !strings.Contains(got, "clean\r") {
+		t.Fatalf("second shell output %q", got)
 	}
 
 	if runtime.GOOS != "windows" {

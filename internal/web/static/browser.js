@@ -2,13 +2,12 @@ const hostBrowserUI = (() => {
   const byId = id => document.getElementById(id);
   const panel = byId("hostBrowser"), screen = byId("browserScreen");
   const address = byId("browserAddress"), status = byId("browserStatus");
-  const launchers = [byId("openBrowser"), byId("sessionBrowser")];
   let socket, latestFrame, painting = false, touch;
   const send = message => {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
   };
   function resize() {
-    if (panel.open) send({type:"resize", width:Math.min(4096,screen.clientWidth), height:Math.min(4096,screen.clientHeight)});
+    if (screen.clientWidth && screen.clientHeight) send({type:"resize", width:Math.min(4096,screen.clientWidth), height:Math.min(4096,screen.clientHeight)});
   }
   new ResizeObserver(resize).observe(screen);
   async function paint() {
@@ -30,11 +29,23 @@ const hostBrowserUI = (() => {
     } finally { painting = false; }
   }
   function end() {
-    panel.close();
+    status.textContent = "";
     socket?.close();
     clearPage();
   }
+  function setRunning(running) {
+    byId("browserStart").hidden = running;
+    byId("browserEnd").hidden = !running;
+    for (const control of byId("browserNav").elements) {
+      if (control.id !== "browserStart") control.disabled = !running;
+    }
+    typing.disabled = !running;
+    screen.inert = !running;
+    screen.tabIndex = running ? 0 : -1;
+    if (!running && document.activeElement === screen) screen.blur();
+  }
   function clearPage() {
+    setRunning(false);
     socket = null;
     touch = null;
     byId("browserTyping").value = "";
@@ -43,7 +54,7 @@ const hostBrowserUI = (() => {
     screen.getContext("2d").clearRect(0,0,screen.width,screen.height);
   }
   function open() {
-    panel.showModal();
+    setRunning(true);
     if (socket) { resize(); return; }
     const url = new URL("/api/browser/stream", location.href);
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
@@ -66,15 +77,12 @@ const hostBrowserUI = (() => {
     owner.onclose = () => {
       if (owner !== socket) return;
       clearPage();
-      if (!status.textContent || status.textContent === "Starting Chromium…") status.textContent = "Disconnected. Reopen Browser to start again.";
+      if (!status.textContent || status.textContent === "Starting Chromium…") status.textContent = "Disconnected. Select Start to reconnect.";
     };
   }
-  for (const button of launchers) button.onclick = open;
-  byId("browserHide").onclick = () => panel.close();
+  byId("browserStart").onclick = open;
   byId("browserEnd").onclick = end;
-  byId("browserExpand").onclick = event => {
-    event.target.textContent = panel.classList.toggle("expanded") ? "Restore" : "Expand";
-  };
+  window.addEventListener("pagehide", end);
   byId("browserNav").onsubmit = event => {
     event.preventDefault();
     let url = address.value.trim();
@@ -110,6 +118,7 @@ const hostBrowserUI = (() => {
   screen.onwheel = e => {e.preventDefault();send({type:"mouseWheel",button:"none",...point(e),dx:e.deltaX,dy:e.deltaY});};
   screen.oncontextmenu = e => e.preventDefault();
   for (const name of ["keydown","keyup"]) screen.addEventListener(name,e => {
+    if (!socket) return;
     e.preventDefault();e.stopPropagation();
     send({type:name==="keydown"?"keyDown":"keyUp",key:e.key,code:e.code,keyCode:e.keyCode,modifiers:+e.altKey+2*e.ctrlKey+4*e.metaKey+8*e.shiftKey,text:name==="keydown" && !e.ctrlKey && !e.metaKey && e.key.length===1?e.key:""});
   });
@@ -132,6 +141,5 @@ const hostBrowserUI = (() => {
   typing.oninput = e => {
     if (!e.isComposing && e.target.value) {send({type:"text",text:e.target.value});e.target.value="";}
   };
-  function enable(value) { for (const button of launchers) button.hidden = !value; }
-  return {enable, disable(){end();enable(false);}};
+  return {open, end};
 })();

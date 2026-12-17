@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,6 +15,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/mmoehabb/maestro/internal/store"
 )
 
 const hostStreamPath = "/api/terminal/stream?cols=80&rows=24"
@@ -70,20 +73,22 @@ func TestHostTerminalAccess(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(s.Close)
-			r := httptest.NewRequest(http.MethodGet, hostStreamPath, nil)
-			r.Host, r.RemoteAddr = tc.host, "127.0.0.1:1234"
-			if tc.origin != "" {
-				r.Header.Set("Origin", tc.origin)
-			}
-			if tc.signedIn {
-				login := httptest.NewRecorder()
-				s.auth.login(login, httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(`{"password":"test"}`)))
-				r.AddCookie(login.Result().Cookies()[0])
-			}
-			w := httptest.NewRecorder()
-			s.Handler().ServeHTTP(w, r)
-			if w.Code != tc.want {
-				t.Fatalf("got status %d, want %d", w.Code, tc.want)
+			for _, path := range []string{hostStreamPath, "/api/projects/1/tasks/1/terminal/stream?cols=80&rows=24"} {
+				r := httptest.NewRequest(http.MethodGet, path, nil)
+				r.Host, r.RemoteAddr = tc.host, "127.0.0.1:1234"
+				if tc.origin != "" {
+					r.Header.Set("Origin", tc.origin)
+				}
+				if tc.signedIn {
+					login := httptest.NewRecorder()
+					s.auth.login(login, httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(`{"password":"test"}`)))
+					r.AddCookie(login.Result().Cookies()[0])
+				}
+				w := httptest.NewRecorder()
+				s.Handler().ServeHTTP(w, r)
+				if w.Code != tc.want {
+					t.Fatalf("%s got status %d, want %d", path, w.Code, tc.want)
+				}
 			}
 		})
 	}
@@ -111,14 +116,14 @@ func TestHostTerminalShell(t *testing.T) {
 	if status, _ := request(t, c, http.MethodPost, ts.URL+"/api/login", `{"password":"test"}`); status != http.StatusNoContent {
 		t.Fatalf("login status %d", status)
 	}
-	dial := func() *websocket.Conn {
+	connect := func(path, want string) *websocket.Conn {
 		t.Helper()
 		base, _ := url.Parse(ts.URL)
 		headers := http.Header{"Origin": {ts.URL}}
 		for _, cookie := range c.Jar.Cookies(base) {
 			headers.Add("Cookie", cookie.String())
 		}
-		ws, response, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(ts.URL, "http")+hostStreamPath, headers)
+		ws, response, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(ts.URL, "http")+path, headers)
 		if response != nil && response.Body != nil {
 			_ = response.Body.Close()
 		}
@@ -128,11 +133,13 @@ func TestHostTerminalShell(t *testing.T) {
 		t.Cleanup(func() { _ = ws.Close() })
 		_ = ws.SetReadDeadline(time.Now().Add(10 * time.Second))
 		var event terminalEvent
-		if err := ws.ReadJSON(&event); err != nil || event.Type != "ready" {
+		if err := ws.ReadJSON(&event); err != nil || event.Type != want {
 			t.Fatalf("ready: %+v, %v", event, err)
 		}
 		return ws
 	}
+
+	dial := func() *websocket.Conn { return connect(hostStreamPath, "ready") }
 
 	// A second shell must survive the first shell exiting and still handle commands.
 	second := dial()
@@ -178,6 +185,43 @@ func TestHostTerminalShell(t *testing.T) {
 
 	if got := runToExit(second, command); !strings.Contains(got, "clean\r") {
 		t.Fatalf("second shell output %q", got)
+	}
+
+	ctx := t.Context()
+	var previous int64
+	for _, direct := range []bool{false, true} {
+		project, err := s.store.EnsureProject(ctx, store.Project{Root: t.TempDir(), NoWorktree: direct})
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := project.Root
+		if !direct {
+			dir = filepath.Join(t.TempDir(), "task with spaces")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		task, err := s.store.CreateTask(ctx, store.Task{ProjectID: project.ID, Slug: "task", Worktree: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := func(id int64) string {
+			return fmt.Sprintf("/api/projects/%d/tasks/%d/terminal/stream?cols=500&rows=24", project.ID, id)
+		}
+		if got := runToExit(connect(path(task.ID), "ready"), command); !strings.Contains(got, dir) {
+			t.Fatalf("expected %q in %q", dir, got)
+		}
+		connect(path(0), "error")
+		if previous != 0 {
+			connect(path(previous), "error")
+		}
+		previous = task.ID
+		if !direct {
+			if err := os.Remove(dir); err != nil {
+				t.Fatal(err)
+			}
+			connect(path(task.ID), "error")
+		}
 	}
 
 	if runtime.GOOS != "windows" {

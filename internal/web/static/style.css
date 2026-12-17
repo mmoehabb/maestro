@@ -338,6 +338,7 @@ body {
 }
 
 #actionsWrap[hidden],
+#taskTerminal[hidden],
 #fullscreenBtn[hidden] {
   display: none !important;
 }

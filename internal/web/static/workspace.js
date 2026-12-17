@@ -23,7 +23,7 @@ function createWorkspace() {
     syncTouchKeyboard();
   }
 
-  function render() {
+  function render(terminalTarget) {
     const full = isFullscreen();
     $("viewBar").hidden = full || !enabled;
     const single = compact();
@@ -44,20 +44,20 @@ function createWorkspace() {
       }
     });
     focus(active);
-    if (visible.includes("hostPanel")) shells.show();
+    if (visible.includes("hostPanel")) shells.show(terminalTarget);
     if (visible.includes("hostBrowser") && !browserStarted) {
       browserStarted = true;
       hostBrowserUI.open();
     }
   }
 
-  function activate(id) {
+  function activate(id, terminalTarget) {
     if (layout.length === 1) layout = [id];
     else if (!compact() && !maximized && !layout.includes(id)) {
       layout[Math.max(0, layout.indexOf(active))] = id;
     }
     active = id;
-    render();
+    render(terminalTarget);
     if (id === "hostPanel") shells.focus();
     else if (id === "hostBrowser") ($("browserStart").hidden ? $("browserAddress") : $("browserStart")).focus();
     else if (termState.inst && !mobileTerminal.matches) termState.inst.focus();
@@ -238,7 +238,11 @@ function createWorkspace() {
   }).observe(root);
   return {
     render, focused: id => active === id,
+    openTerminal(target) {
+      if (enabled && !tabs.hostPanel.hidden) activate("hostPanel", target);
+    },
     enable(session) {
+      $("taskTerminal").hidden = !session.terminal_enabled;
       enabled = true;
       tabs.hostPanel.hidden = !session.terminal_enabled;
       tabs.hostBrowser.hidden = !session.browser_enabled;

@@ -82,7 +82,7 @@ function post(path, payload) {
 }
 
 function show(id) {
-  for (const view of ["loginView", "projectsView", "projectView"]) {
+  for (const view of ["loginView", "projectsView", "projectView", "unavailableProjectView"]) {
     $(view).classList.toggle("hidden", view !== id);
   }
   syncSessionView();
@@ -91,6 +91,7 @@ function show(id) {
 
 function showLogin() {
   workspace.reset();
+  $("removeDialog").close();
   $("newSessionDialog").close();
   $("prDialog").close();
   $("prForm").onsubmit = null;
@@ -159,6 +160,7 @@ function renderProjects() {
     } }, baseName(p.root))));
   $("newSessionBtn").disabled = !state.projects.length;
   $("sessionsLevel").classList.toggle("hidden", !state.projects.length);
+  $("projectHeading").hidden = !state.project;
 }
 
 let selection = 0;
@@ -174,9 +176,23 @@ async function selectProject(id, taskID) {
     if (request !== selection) return;
     state.project = project;
   } catch (err) {
-    $("projectList").value = "";
-    renderTasks();
-    toast(err.message, "bad");
+    if (request !== selection) return;
+    const project = state.projects.find(p => p.id === id);
+    if (!project) {
+      toast(err.message, "bad");
+      return;
+    }
+    clearInterval(state.timers.tasks);
+    taskRequest++;
+    state.project = null;
+    $("projectList").value = id;
+    $("unavailableProjectPath").textContent = project.root;
+    $("unavailableProjectError").textContent = err.message;
+    $("removeUnavailableProjectBtn").onclick = () => openRemoveDialog(project);
+    show("unavailableProjectView");
+    renderProjects();
+    openDetail(null);
+    $("crumb").textContent = baseName(project.root);
     return;
   }
   clearInterval(state.timers.tasks);
@@ -1195,24 +1211,42 @@ async function addProjectAt(path) {
 
 // ---------- remove project ----------
 
-function openRemoveDialog() {
-  if (!state.project) return;
-  const name = baseName(state.project.root);
-  $("removeName").textContent = name;
+let removalTarget = null;
+let removingProject = false;
+
+function openRemoveDialog(project) {
+  if (!project || removingProject) return;
+  removalTarget = project;
+  $("removeName").textContent = baseName(project.root);
   $("removeConfirmInput").value = "";
   $("removeConfirmBtn").disabled = true;
+  showError("removeError", "");
   $("removeDialog").showModal();
 }
 
 async function confirmRemove() {
-  if (!state.project) return;
+  const project = removalTarget;
+  if (!project || removingProject || $("removeConfirmInput").value !== baseName(project.root)) return;
+  removingProject = true;
+  for (const id of ["removeConfirmBtn", "removeConfirmInput", "removeCancel", "removeClose"]) $(id).disabled = true;
+  showError("removeError", "");
   try {
-    await api("/api/projects/" + state.project.id, { method: "DELETE" });
-    $("removeDialog").close();
-    destroyTerminal();
-    openDetail(null);
-    state.project = null;
-
+    await api("/api/projects/" + project.id, { method: "DELETE" });
+  } catch (err) {
+    showError("removeError", err.message);
+    return;
+  } finally {
+    removingProject = false;
+    for (const id of ["removeConfirmBtn", "removeConfirmInput", "removeCancel", "removeClose"]) $(id).disabled = false;
+  }
+  $("removeDialog").close();
+  selection++;
+  taskRequest++;
+  clearInterval(state.timers.tasks);
+  state.project = null;
+  $("projectHeading").hidden = true;
+  openDetail(null);
+  try {
     await loadProjects();
     if (!state.projects.length) show("projectsView");
     else await selectProject(state.projects[0].id);
@@ -1845,14 +1879,17 @@ $("pickerManual").addEventListener("keydown", (event) => {
   }
 });
 
-$("removeProjectBtn").addEventListener("click", openRemoveDialog);
+$("removeProjectBtn").addEventListener("click", () => openRemoveDialog(state.project));
 $("removeClose").addEventListener("click", () => $("removeDialog").close());
 $("removeCancel").addEventListener("click", () => $("removeDialog").close());
 $("removeConfirmInput").addEventListener("input", (event) => {
-  const name = state.project ? baseName(state.project.root) : "";
+  const name = removalTarget ? baseName(removalTarget.root) : "";
   $("removeConfirmBtn").disabled = event.target.value !== name;
 });
 $("removeConfirmBtn").addEventListener("click", confirmRemove);
+$("removeDialog").addEventListener("cancel", event => {
+  if (removingProject) event.preventDefault();
+});
 
 $("backBtn").addEventListener("click", toggleDrawer);
 $("fullscreenBtn").addEventListener("click", toggleFullscreen);

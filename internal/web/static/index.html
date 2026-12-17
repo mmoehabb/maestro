@@ -35,7 +35,7 @@
       <div id="sessionsLevel" class="hidden">
         <div id="projectLinks"></div><div id="taskList"></div>
         <details id="completed"><summary></summary><div></div></details>
-        <div class="side-head"><span class="name" id="sidebarProject"></span>
+        <div class="side-head" id="projectHeading" hidden><span class="name" id="sidebarProject"></span>
           <button id="removeProjectBtn" class="small-btn ghost">Remove project</button>
         </div>
       </div>
@@ -69,6 +69,15 @@
           <h2>No projects yet</h2>
           <p class="muted">Choose a Git repository for isolated worktrees or work directly in an existing folder.</p>
           <button class="primary" id="firstProject">Add project</button>
+        </div>
+      </section>
+
+      <section id="unavailableProjectView" class="view hidden">
+        <div class="empty">
+          <h2>Project unavailable</h2>
+          <p class="muted" id="unavailableProjectPath"></p>
+          <p class="muted" id="unavailableProjectError"></p>
+          <button class="ghost" type="button" id="removeUnavailableProjectBtn">Remove project</button>
         </div>
       </section>
 
@@ -206,6 +215,7 @@
       <button class="icon-btn" id="removeClose" type="button" aria-label="Close">&#10005;</button>
     </div>
     <p class="muted">This hides <strong id="removeName"></strong> from Maestro. Sessions, history and worktrees are kept. Type the project name to confirm.</p>
+    <p id="removeError" class="error hidden" role="alert"></p>
     <input id="removeConfirmInput" type="text" autocomplete="off" placeholder="Project name">
     <div class="modal-actions">
       <button id="removeCancel" class="ghost" type="button">Cancel</button>

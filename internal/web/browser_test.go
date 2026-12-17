@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -169,6 +171,73 @@ func TestBrowserControls(t *testing.T) {
 		chromedp.Click(`[aria-label="Terminal layout"]`),
 		chromedp.Click("#viewMenu button:first-child"),
 		chromedp.Poll(`viewMenu.hidden && shell.offsetWidth > 0 && hostPanel.offsetWidth > 0`, nil),
+	}
+	for i, action := range actions {
+		if err := chromedp.Run(tab, action); err != nil {
+			t.Fatalf("browser action %d: %v", i, err)
+		}
+	}
+}
+
+func TestBrowserRemoveProjectWithMissingDirectory(t *testing.T) {
+	if os.Getenv("MAESTRO_TEST_CHROMIUM") == "" {
+		t.Skip("set MAESTRO_TEST_CHROMIUM to exercise the browser controls")
+	}
+	ts := newTestServer(t, AuthOptions{})
+	c := client(t)
+	parent := t.TempDir()
+	add := func(name string) string {
+		t.Helper()
+		root := filepath.Join(parent, name)
+		if err := os.Mkdir(root, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		status, body := request(t, c, http.MethodPost, ts.URL+"/api/projects", encodeBody(t, map[string]any{
+			"path": root, "no_worktree": true,
+		}))
+		if status != http.StatusCreated {
+			t.Fatalf("add project: %d %s", status, body)
+		}
+		return strconv.FormatInt(decodeProject(t, body).ID, 10)
+	}
+	missing := add("missing")
+	healthy := add("healthy")
+	if err := os.Rename(filepath.Join(parent, "missing"), filepath.Join(parent, "moved")); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	alloc, release := chromedp.NewExecAllocator(ctx, chromedp.Headless, chromedp.Flag("no-sandbox", false))
+	defer release()
+	tab, closeTab := chromedp.NewContext(alloc)
+	defer closeTab()
+	selectProject := func(id string) chromedp.Action {
+		return chromedp.Evaluate(`document.querySelector("#projectList").value = `+strconv.Quote(id)+`;
+			document.querySelector("#projectList").dispatchEvent(new Event("change"))`, nil)
+	}
+	actions := []chromedp.Action{
+		chromedp.EmulateViewport(1366, 768),
+		chromedp.Navigate(ts.URL),
+		chromedp.WaitVisible("#unavailableProjectView"),
+		chromedp.Click("#removeUnavailableProjectBtn"),
+		chromedp.Poll(`document.querySelector("#removeName").textContent === "missing"`, nil),
+		chromedp.Click("#removeCancel"),
+		selectProject(healthy),
+		chromedp.WaitVisible("#projectView"),
+		selectProject(missing),
+		chromedp.WaitVisible("#unavailableProjectView"),
+		chromedp.Click("#removeUnavailableProjectBtn"),
+		chromedp.Poll(`document.querySelector("#removeName").textContent === "missing"`, nil),
+		chromedp.SendKeys("#removeConfirmInput", "missing"),
+		chromedp.Click("#removeConfirmBtn"),
+		chromedp.WaitNotPresent(`#projectList option[value="` + missing + `"]`),
+		chromedp.WaitVisible("#projectView"),
+		selectProject(healthy),
+		chromedp.Click("#removeProjectBtn"),
+		chromedp.SendKeys("#removeConfirmInput", "healthy"),
+		chromedp.Click("#removeConfirmBtn"),
+		chromedp.WaitVisible("#projectsView"),
 	}
 	for i, action := range actions {
 		if err := chromedp.Run(tab, action); err != nil {

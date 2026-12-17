@@ -106,6 +106,45 @@ func TestRemoveProjectHidesOnly(t *testing.T) {
 	}
 }
 
+func TestRemoveProjectWithMissingDirectory(t *testing.T) {
+	for _, mode := range []struct {
+		name       string
+		noWorktree bool
+	}{
+		{name: "git"},
+		{name: "directory", noWorktree: true},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			ts := newTestServer(t, AuthOptions{})
+			c := client(t)
+			root := t.TempDir()
+			if !mode.noWorktree {
+				root = testutil.Repo(t)
+			}
+			status, body := request(t, c, http.MethodPost, ts.URL+"/api/projects", encodeBody(t, map[string]any{
+				"path": root, "no_worktree": mode.noWorktree,
+			}))
+			if status != http.StatusCreated {
+				t.Fatalf("add project: %d %s", status, body)
+			}
+			project := decodeProject(t, body)
+			if err := os.Rename(root, filepath.Join(t.TempDir(), "moved")); err != nil {
+				t.Fatal(err)
+			}
+			path := ts.URL + "/api/projects/" + strconv.FormatInt(project.ID, 10)
+			if status, body := request(t, c, http.MethodGet, path, ""); status != http.StatusBadRequest {
+				t.Fatalf("open missing project: %d %s", status, body)
+			}
+			if status, body := request(t, c, http.MethodDelete, path, ""); status != http.StatusNoContent {
+				t.Fatalf("remove missing project: %d %s", status, body)
+			}
+			if status, body := request(t, c, http.MethodGet, ts.URL+"/api/projects", ""); status != http.StatusOK || body != "[]\n" {
+				t.Fatalf("list after removal: %d %s", status, body)
+			}
+		})
+	}
+}
+
 // projectRef is the identity fields shared by every project API response.
 type projectRef struct {
 	ID   int64  `json:"id"`

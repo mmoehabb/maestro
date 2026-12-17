@@ -90,6 +90,9 @@ maestro service stop                   # agents save their history first
 - In Add Project, select **Use existing directory (no worktree)** to run sessions
   directly in the selected folder, including folders without Git. Maestro
   saves this mode with the project.
+- **Remove project** hides a project and keeps its sessions, history, and
+  worktrees. If its directory is missing, select the project to remove it from
+  the **Project unavailable** screen.
 - Choose **Create PR** to review the branch and edit the title and description.
   The draft includes the session goal, notes, latest handoff, and commits.
   Remove any private details before selecting **Push and create PR**.

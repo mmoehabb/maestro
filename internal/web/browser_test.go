@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	"github.com/gorilla/websocket"
 )
@@ -78,7 +79,7 @@ func TestBrowserControls(t *testing.T) {
 	if os.Getenv("MAESTRO_TEST_CHROMIUM") == "" {
 		t.Skip("set MAESTRO_TEST_CHROMIUM to exercise the browser controls")
 	}
-	s, err := New(context.Background(), writeFakeAgentConfig(t, t.TempDir()), Options{Auth: AuthOptions{Password: "test"}, BrowserEnabled: true})
+	s, err := New(context.Background(), writeFakeAgentConfig(t, t.TempDir()), Options{Auth: AuthOptions{Password: "test"}, BrowserEnabled: true, TerminalEnabled: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,10 +107,11 @@ func TestBrowserControls(t *testing.T) {
 	tab, closeTab := chromedp.NewContext(alloc)
 	defer closeTab()
 	actions := []chromedp.Action{
+		chromedp.EmulateViewport(1366, 768),
 		chromedp.Navigate(ts.URL),
 		chromedp.SendKeys("#password", "test"),
 		chromedp.Click("#loginForm button"),
-		chromedp.Click("#openBrowser"),
+		chromedp.Click(`[aria-controls="hostBrowser"]`),
 		chromedp.WaitVisible("#browserAddress"),
 		chromedp.Poll(`document.querySelector("#browserStatus").textContent === ""`, nil),
 		chromedp.SetValue("#browserAddress", preview.URL),
@@ -127,11 +129,46 @@ func TestBrowserControls(t *testing.T) {
 		chromedp.Poll(`browserAddress.value.endsWith("/typed#")`, nil),
 		chromedp.Evaluate(`browserTyping.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter"}))`, nil),
 		chromedp.Poll(`browserAddress.value.endsWith("/submitted?value=")`, nil),
-		chromedp.Click("#browserHide"),
-		chromedp.Click("#openBrowser"),
+		chromedp.Click(`[aria-controls="shell"]`),
+		chromedp.Click(`[aria-controls="hostBrowser"]`),
+		chromedp.Poll(`browserAddress.value.endsWith("/submitted?value=")`, nil),
+		chromedp.Click(`[aria-label="Terminal layout"]`),
+		chromedp.Click("#viewMenu button:first-child"),
+		chromedp.WaitVisible(`#shellTabs [data-state="ready"]`),
+		chromedp.Click("#addShell"),
+		chromedp.WaitVisible(`#shellTabs > div:nth-child(2)[data-state="ready"]`),
+		chromedp.Click("#shellTabs > div:first-child button:last-child"),
+		chromedp.Click("#confirmOk"),
+		chromedp.Poll(`shellTabs.children.length === 1 && shellTabs.innerText.includes("Shell 2")`, nil),
+		chromedp.Poll(`shellScreens.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA"`, nil),
+		chromedp.Click("#shellTabs button:last-child"),
+		chromedp.Click("#confirmOk"),
+		chromedp.Poll(`document.activeElement === startShell`, nil),
+		chromedp.Click(`[aria-label="Maestro layout"]`),
+		chromedp.Click("#viewMenu button:first-child"),
+		chromedp.Poll(`shell.offsetWidth >= 320 && hostPanel.offsetWidth >= 320 && hostBrowser.offsetWidth >= 320`, nil),
+		chromedp.EmulateViewport(390, 844),
+		chromedp.Poll(`shell.offsetWidth === 390 && !hostPanel.offsetWidth && !hostBrowser.offsetWidth`, nil),
+		chromedp.Click(`[aria-controls="hostBrowser"]`),
+		chromedp.Poll(`hostBrowser.offsetWidth === 390 && !hostPanel.offsetWidth && !shell.offsetWidth`, nil),
+		chromedp.EmulateViewport(1366, 768),
+		chromedp.Poll(`shell.offsetWidth > 0 && hostPanel.offsetWidth > 0 && hostBrowser.offsetWidth > 0`, nil),
 		chromedp.Evaluate(`void fetch('/api/logout', {method:'POST'})`, nil),
 		chromedp.Poll(`browserAddress.value === "" && browserScreen.getContext("2d").getImageData(10,90,1,1).data[3] === 0 && browserStatus.textContent.includes("Disconnected")`, nil),
-		chromedp.Click("#browserEnd"),
+		chromedp.WaitVisible("#browserStart"),
+		chromedp.Evaluate(`browserScreen.focus()`, nil),
+		chromedp.Poll(`browserScreen.inert && document.activeElement !== browserScreen`, nil),
+		// Repeat sign-in and open a split with the Popover API unavailable.
+		chromedp.ActionFunc(func(ctx context.Context) error {
+			_, err := page.AddScriptToEvaluateOnNewDocument(`delete HTMLElement.prototype.showPopover; delete HTMLElement.prototype.hidePopover`).Do(ctx)
+			return err
+		}),
+		chromedp.Navigate(ts.URL),
+		chromedp.SendKeys("#password", "test"),
+		chromedp.Click("#loginForm button"),
+		chromedp.Click(`[aria-label="Terminal layout"]`),
+		chromedp.Click("#viewMenu button:first-child"),
+		chromedp.Poll(`viewMenu.hidden && shell.offsetWidth > 0 && hostPanel.offsetWidth > 0`, nil),
 	}
 	for i, action := range actions {
 		if err := chromedp.Run(tab, action); err != nil {

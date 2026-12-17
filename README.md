@@ -66,16 +66,24 @@ maestro service status
 maestro service stop                   # agents save their history first
 ```
 
-- Start `maestro serve --enable-browser` or `maestro service start --enable-browser` to open **Browser**. Install Chromium on the server and sign in with the web password. Addresses such as `http://localhost:3000` resolve on the host. Each web tab gets a temporary profile. Hide keeps the page running. End, disconnecting, or signing out clears the session.
-- Start `maestro serve --enable-terminal` or
-  `maestro service start --enable-terminal` to enable **Terminal**. This requires web sign-in
-  even on loopback. Use the password printed at startup. The terminal opens
-  a shell in the home directory of the account running Maestro, with that
-  account’s permissions. The panel can be collapsed or expanded to fill the
-  app. Collapsing it keeps the shell running. Ending the shell, closing or
-  reloading the tab, losing the connection, or signing out ends the session.
-  For remote access, use the web sign-in over a TLS proxy or use an SSH tunnel
-  to a loopback-bound server.
+- **Maestro**, **Terminal**, and **Browser** are workspace tabs. To enable both optional views, run
+  `maestro serve --enable-terminal --enable-browser`. The same flags work with
+  `maestro service start`. Sign in with the web password, even on loopback.
+- Select a tab to focus its pane or replace the focused view. On wider screens,
+  use the arrow beside a tab to **Open Left** or **Open Right**, or drag the tab
+  onto either half of a pane. Drag a divider to resize, use its arrow keys, or
+  double-click to equalize the two widths. **Maximize** and **Restore** keep the
+  arrangement. **Hide** removes a pane and keeps its session running. Narrow
+  screens show one view at a time and restore the split when space permits.
+- **Terminal** starts a shell in the home directory of the account running
+  Maestro, with that account’s permissions. Use **+** for another shell,
+  double-click its name to rename it, drag to reorder, or use **×** to close it.
+  Background shells keep running. Reloading or closing the web page, losing the
+  connection, or signing out ends the shells. For remote access, use the web
+  sign-in over a TLS proxy or use an SSH tunnel to a loopback-bound server.
+- **Browser** requires Chromium on the server. Addresses such as
+  `http://localhost:3000` resolve on the host. Each web tab gets a temporary
+  profile. **End**, disconnecting, or signing out clears the session.
 - In Add Project, select **Use existing directory (no worktree)** to run sessions
   directly in the selected folder, including folders without Git. Maestro
   saves this mode with the project.

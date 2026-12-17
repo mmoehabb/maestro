@@ -858,7 +858,7 @@ button:disabled {
   overflow: auto;
 }
 
-@media (max-width: 880px) {
+@container maestro (max-width: 880px) {
   #menuBtn {
     display: inline-block;
   }
@@ -874,7 +874,7 @@ button:disabled {
     bottom: 0;
     left: 0;
     padding-top: calc(12px + env(safe-area-inset-top));
-    width: min(320px, 86vw);
+    width: min(320px, 86cqw);
     border-right: 1px solid var(--border);
     transform: translateX(-105%);
     transition: transform .22s ease;
@@ -899,7 +899,7 @@ button:disabled {
   /* On phones the dropdown is the only entry point for everything that is not
      push/PR related, so it becomes a full-width touch list. */
   #actionsMenu {
-    min-width: min(280px, 78vw);
+    min-width: min(280px, 78cqw);
   }
 
   #actionsMenu button {
@@ -914,7 +914,7 @@ button:disabled {
   }
 }
 
-@media (min-width: 881px) {
+@container maestro (min-width: 881px) {
 
   #menuBtn,
   #backBtn {
@@ -1209,9 +1209,9 @@ summary {
   padding: 14px 4px 8px 14px;
 }
 
-@media (min-width:881px) {
+@container maestro (min-width:881px) {
   #sidebar {
-    max-width: 34vw;
+    max-width: 34cqw;
   }
 
   .collapsed :is(#sidebar, #sidebarSplitter) {
@@ -1219,9 +1219,9 @@ summary {
   }
 }
 
-@media (max-width:880px) {
+@container maestro (max-width:880px) {
   #sidebar {
-    max-width: 86vw;
+    max-width: 86cqw;
   }
 
   #statusRow {
@@ -1239,8 +1239,8 @@ summary {
   position: relative;
   display: flex;
   flex-direction: column;
-  width: 36vw;
-  max-width: 40vw;
+  width: 36cqw;
+  max-width: 40cqw;
   min-width: 310px;
   border-left: 1px solid var(--border-soft);
   background: var(--bg);
@@ -1356,12 +1356,12 @@ summary {
   display: none;
 }
 
-@media (max-width:1199px) {
+@container maestro (max-width:1199px) {
   #diffPanel {
     position: fixed;
     inset: 0 0 0 auto;
-    width: min(620px, 100vw) !important;
-    max-width: 100vw;
+    width: min(620px, 100cqw) !important;
+    max-width: 100cqw;
     min-width: 0;
     z-index: 25;
     box-shadow: -12px 0 40px #0008;
@@ -1376,7 +1376,7 @@ summary {
   }
 }
 
-@media (max-width:620px) {
+@container maestro (max-width:620px) {
   #expand {
     display: none;
   }
@@ -1766,101 +1766,6 @@ button svg {
   display: none;
 }
 
-/* Host terminal */
-#hostPanel {
-  display: grid;
-  grid-template-rows: 0px;
-  overflow: clip;
-  transition: grid-template-rows .2s cubic-bezier(.25, 1, .5, 1);
-}
-
-#hostPanel.open {
-  grid-template-rows: min(420px, calc(var(--keyboard-viewport-height, 100dvh) * .42));
-}
-
-.host-panel-body {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--bg);
-}
-
-.host-panel-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex: none;
-  padding: 4px 10px 4px 14px;
-  border-block: 1px solid var(--border);
-  background: var(--panel);
-}
-
-.host-panel-heading {
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  column-gap: 10px;
-}
-
-#hostTerminalStatus {
-  color: var(--muted);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.host-panel-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex: none;
-}
-
-#hostTerminal {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-  padding: 8px 4px calc(6px + env(safe-area-inset-bottom)) 12px;
-}
-
-#hostTerminal .xterm {
-  height: 100%;
-}
-
-#hostTerminal .xterm-viewport {
-  overscroll-behavior: contain;
-}
-
-#app.host-expanded :is(#sidebar, #sidebarSplitter, #diffPanel, #main > :not(#hostPanel)) {
-  display: none;
-}
-
-#app.host-expanded #hostPanel {
-  flex: 1;
-  min-height: 0;
-  grid-template-rows: minmax(0, 1fr);
-  transition: none;
-}
-
-#app.host-expanded .host-panel-bar {
-  padding-top: calc(4px + env(safe-area-inset-top));
-}
-
-@media (max-width: 540px) {
-  .host-panel-heading {
-    display: block;
-  }
-
-  #hostTerminalStatus {
-    display: block;
-  }
-}
-
-#hostBrowser[open] { display: flex; flex-direction: column; width: min(90vw, 1100px); height: 80dvh; }
-#hostBrowser.expanded { width: 100vw; height: 100dvh; max-width: 100vw; max-height: 100dvh; }
 #browserNav { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
 #browserAddress { flex: 1; min-width: 8rem; }
 #browserScreen { display: block; width: 100%; flex: 1; min-height: 0; background: white; touch-action: none; }
@@ -2072,7 +1977,7 @@ button svg {
   max-width: 210px;
 }
 
-@media (min-width: 881px) {
+@container maestro (min-width: 881px) {
   #app:not(.collapsed) #filters #projectList {
     display: none;
   }
@@ -2096,4 +2001,157 @@ button svg {
   #sessionViewModes {
     margin-inline: auto;
   }
+}
+
+/* Workspace views */
+#viewBar, #viewTabs, #viewTabs > div, #shellBar, #shellTabs, #shellTabs > div {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+#viewBar, #shellBar {
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+#viewBar {
+  padding: env(safe-area-inset-top) 8px 0;
+  align-items: center;
+}
+
+#viewTabs > div, #shellTabs > div {
+  border-right: 1px solid var(--border-soft);
+  flex: none;
+}
+
+#viewTabs button, #shellBar button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 0;
+  border: none;
+  padding: 0 8px;
+  color: var(--muted);
+  background: transparent;
+  height: 40px;
+}
+
+#viewTabs button:first-child { padding-left: 14px; font-weight: 600; }
+#viewTabs button:last-child svg { width: 14px; }
+#viewTabs .visible { background: var(--panel-2); }
+#viewTabs .selected, #shellTabs > div:has([aria-selected=true]) {
+  box-shadow: inset 0 -2px var(--accent-2);
+  background: var(--accent-soft);
+}
+
+#viewTabs .visible button:first-child, #shellBar [aria-selected=true] { color: var(--text); }
+#viewTabs .selected button:first-child svg { color: var(--accent-2); }
+#viewTabs button:hover, #shellBar button:hover { background: var(--panel-3); color: var(--text); }
+#viewMenu:not([popover]) { position: fixed; z-index: 70; }
+
+#viewMenu {
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  box-shadow: 0 12px 26px #0008;
+}
+
+#viewMenu button {
+  display: block;
+  width: 144px;
+  text-align: left;
+  border: none;
+}
+
+#workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+#workspace > :is(#shell, #hostPanel, #hostBrowser) {
+  display: flex;
+  flex-basis: 0;
+  min-width: min(320px, 100%);
+  overflow: clip;
+  position: relative;
+  isolation: isolate;
+}
+
+#shell {
+  container: maestro / inline-size;
+  transform: translateZ(0);
+}
+
+#workspace > [data-drop]::after {
+  content: "";
+  position: absolute;
+  inset: 0 50% 0 0;
+  background: var(--accent-soft);
+  border: 2px solid var(--accent-2);
+  z-index: 60;
+  pointer-events: none;
+}
+
+#workspace > [data-drop=right]::after { inset: 0 0 0 50%; }
+
+.viewDivider {
+  flex: 0 0 8px;
+  background: var(--panel);
+  border-inline: 1px solid var(--border);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.viewDivider:is(:hover, :focus-visible, :active) { background: var(--accent); }
+
+#hostBrowser, #hostPanel, #shellScreens > div { flex-direction: column; }
+#hostBrowser:has(#browserEnd[hidden]) #browserScreen { background: var(--bg); }
+#browserNav { padding: 6px; }
+#browserStatus:not(:empty) { padding: 6px 10px; }
+#shellTabs { overflow-x: auto; scrollbar-width: thin; }
+#shellTabs input { width: 140px; }
+#shellBar button { height: 36px; }
+#shellBar #addShell { font-size: 20px; padding-inline: 12px; }
+#shellTabs [role=tab] { max-width: 190px; overflow: hidden; white-space: nowrap; }
+#shellTabs [role=tab]::before {
+  content: "";
+  flex: 0 0 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+#shellTabs [data-state=ready] [role=tab]::before { background: var(--ok); }
+#shellTabs [data-state=ended] [role=tab]::before { background: var(--bad); }
+#shellScreens, #shellScreens > div, #shellScreens > div > :first-child {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+#shellScreens, #shellScreens > div { display: flex; }
+#shellScreens > div > :first-child { overflow: hidden; padding: 8px 4px 6px 10px; }
+#shellScreens .xterm { height: 100%; }
+#shellScreens .xterm-viewport { overscroll-behavior: contain; }
+#shellScreens > div > :last-child {
+  padding: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--panel-2);
+}
+
+#shellScreens:empty { display: none; }
+#startShell { margin: auto; }
+
+@media (max-width: 540px) {
+  #viewBar { padding-inline: 0; }
+  #viewTabs { overflow-x: auto; }
+  #viewTabs button:first-child { font-size: 13px; padding-inline: 9px; }
+  #viewTabs svg, #viewTabs button:last-child { display: none; }
 }

@@ -76,7 +76,10 @@ maestro service stop                   # agents save their history first
   arrangement. **Hide** removes a pane and keeps its session running. Narrow
   screens show one view at a time and restore the split when space permits.
 - **Terminal** starts a shell in the home directory of the account running
-  Maestro, with that account’s permissions. Use **+** for another shell,
+  Maestro, with that account’s permissions. Select **Open in terminal** in a
+  task’s header to start a new shell in its worktree or existing project
+  directory. Restarting that tab returns to the same task’s directory.
+  Use **+** for another shell in the home directory,
   double-click its name to rename it, drag to reorder, or use **×** to close it.
   Background shells keep running. Reloading or closing the web page, losing the
   connection, or signing out ends the shells. For remote access, use the web

@@ -145,6 +145,7 @@ func (s *Server) routes() {
 		mux.HandleFunc("GET /api/browser/stream", s.protect(s.browserStream))
 	}
 	if s.terminalEnabled {
+		mux.HandleFunc("GET /api/projects/{id}/tasks/{task}/terminal/stream", s.protect(s.terminalStream))
 		mux.HandleFunc("GET /api/terminal/stream", s.protect(s.terminalStream))
 	}
 

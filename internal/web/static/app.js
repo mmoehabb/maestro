@@ -2040,6 +2040,7 @@ const panelPath = "M3 4h18v16H3zM9 4v16";
 const terminalPath = "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM6 9l3 3-3 3m6 0h5";
 const icons = {
   logoutBtn: "M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M9 12h12m-5-5 5 5-5 5",
+  taskTerminal: terminalPath,
   showDiff: "M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM9 8h6m-3-3v6m-3 5h6",
   actionsBtn: "M5 12h.01M12 12h.01M19 12h.01",
   menuBtn: panelPath, backBtn: panelPath, fullscreenBtn: expandPath, expand: expandPath,
@@ -2082,6 +2083,9 @@ function svgIcon(path) {
   svg.append(shape);
   return svg;
 }
+$("taskTerminal").onclick = () => {
+  if (state.task) workspace.openTerminal({path: taskPath() + "/terminal/stream", title: state.task.title});
+};
 $("showDiff").onclick = () => $("diffPanel").hidden ? openDiffDialog() : closeDiff();
 $("diffClose").onclick = closeDiff;
 for (const id of ["wrap", "expand"]) {

@@ -33,8 +33,9 @@ function createShellManager() {
     else focus();
   }
 
-  function add() {
-    let name = "Shell " + ++sequence;
+  function add(target) {
+    sequence++;
+    let name = target?.title || "Shell " + sequence;
     const tab = document.createElement("div");
     const title = document.createElement("button");
     title.textContent = name;
@@ -88,7 +89,7 @@ function createShellManager() {
     };
     tab.append(title, remove);
     tabs.append(tab);
-    const session = createShell(tab);
+    const session = createShell(tab, target?.path);
     sessions.set(tab, session);
     screens.append(session.container);
     select(tab);
@@ -96,7 +97,7 @@ function createShellManager() {
     focus();
   }
 
-  $("addShell").onclick = $("startShell").onclick = add;
+  $("addShell").onclick = $("startShell").onclick = () => add();
   new ResizeObserver(() => current?.fit()).observe(screens);
   screens.addEventListener("focusin", syncTerminalViewport);
   screens.addEventListener("focusout", () => requestAnimationFrame(syncTerminalViewport));
@@ -104,7 +105,7 @@ function createShellManager() {
     for (const session of sessions.values()) session.disconnect();
   });
   return {
-    show() { if (!sequence) add(); },
+    show(target) { if (target || !sequence) add(target); },
     focus,
     textarea: () => current?.textarea(),
     reset() {
@@ -117,7 +118,7 @@ function createShellManager() {
   };
 }
 
-function createShell(tab) {
+function createShell(tab, path = "/api/terminal/stream") {
   const container = document.createElement("div");
   const screen = document.createElement("div");
   const status = document.createElement("div");
@@ -197,7 +198,7 @@ function createShell(tab) {
     terminal.onData(data => sendInput(encoder.encode(data)));
     terminal.onBinary(data => sendInput(Uint8Array.from(data, char => char.charCodeAt(0))));
     const { cols, rows } = terminal;
-    const url = new URL("/api/terminal/stream", location.href);
+    const url = new URL(path, location.href);
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     url.search = new URLSearchParams({ cols, rows }).toString();
     const ws = new WebSocket(url);

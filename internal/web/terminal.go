@@ -46,11 +46,39 @@ func terminalDimensions(cols, rows int) bool {
 	return cols >= 1 && rows >= 1 && cols <= 1000 && rows <= 500
 }
 
-func shellCommand() (*exec.Cmd, error) {
-	home, err := os.UserHomeDir()
-	if err != nil || !filepath.IsAbs(home) {
-		return nil, errors.New("cannot find the server account's home directory")
+func (s *Server) terminalDirectory(r *http.Request) (string, error) {
+	if r.PathValue("task") == "" {
+		home, err := os.UserHomeDir()
+		if err != nil || !filepath.IsAbs(home) {
+			return "", errors.New("cannot find the server account's home directory")
+		}
+		return home, nil
 	}
+	projectID, validProject := pathID(r, "id")
+	taskID, validTask := pathID(r, "task")
+	if !validProject || !validTask {
+		return "", errors.New("invalid project or task ID")
+	}
+	ctx := r.Context()
+	if _, err := s.projectRow(ctx, projectID); err != nil {
+		return "", err
+	}
+	tasks, err := s.store.Tasks(ctx, projectID, true)
+	if err != nil {
+		return "", err
+	}
+	task, err := findTaskByID(tasks, taskID)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(task.Worktree)
+	if !filepath.IsAbs(task.Worktree) || err != nil || !info.IsDir() {
+		return "", errors.New("task directory is unavailable")
+	}
+	return task.Worktree, nil
+}
+
+func shellCommand(dir string) *exec.Cmd {
 	shell := os.Getenv("SHELL")
 	fallback := "/bin/sh"
 	if runtime.GOOS == "windows" {
@@ -60,7 +88,7 @@ func shellCommand() (*exec.Cmd, error) {
 		shell = fallback
 	}
 	cmd := exec.Command(shell)
-	cmd.Dir = home
+	cmd.Dir = dir
 	for _, entry := range cmd.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
 		if !strings.EqualFold(key, PasswordEnv) {
@@ -68,7 +96,7 @@ func shellCommand() (*exec.Cmd, error) {
 		}
 	}
 	cmd.Env = append(cmd.Env, "TERM=xterm-256color", "COLORTERM=truecolor")
-	return cmd, nil
+	return cmd
 }
 
 type terminalEvent struct {
@@ -127,12 +155,12 @@ func (s *Server) terminalStream(w http.ResponseWriter, r *http.Request) {
 	if ctx.Err() != nil || s.auth.session(r, false) == nil {
 		return
 	}
-	cmd, err := shellCommand()
+	dir, err := s.terminalDirectory(r)
 	if err != nil {
 		_ = send(terminalEvent{Type: "error", Error: err.Error()})
 		return
 	}
-	process, err := term.StartProcess(cmd, cols, rows)
+	process, err := term.StartProcess(shellCommand(dir), cols, rows)
 	if err != nil {
 		_ = send(terminalEvent{Type: "error", Error: "Could not start the server shell: " + err.Error()})
 		return

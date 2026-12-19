@@ -12,9 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 	"github.com/gorilla/websocket"
+
+	"github.com/mmoehabb/maestro/internal/testutil"
 )
 
 func TestBrowserNavigation(t *testing.T) {
@@ -97,7 +101,9 @@ func TestBrowserControls(t *testing.T) {
 			<-r.Context().Done()
 			return
 		}
-		_, _ = w.Write([]byte(`<body style="background:green">
+		_, _ = w.Write([]byte(`<body style="background:green"
+    onkeydown="if(event.key==='Control') window.held=true"
+    onkeyup="if(event.key==='Control' && window.held) history.replaceState({}, '', '/typed#released')">
     <form action="/submitted"><input name="value" autofocus oninput="history.pushState({}, '', '/typed#'+this.value)"></form>
     <img src="/pending"></body>`))
 	}))
@@ -123,10 +129,16 @@ func TestBrowserControls(t *testing.T) {
 		chromedp.Focus("#browserScreen"),
 		chromedp.KeyEvent("a"),
 		chromedp.Poll(`document.querySelector("#browserAddress").value.endsWith("/typed#a")`, nil),
+		chromedp.Evaluate(`returnKey.value = "Ctrl+Esc"`, nil),
+		input.DispatchKeyEvent(input.KeyDown).WithKey("Control").WithCode("ControlLeft").WithWindowsVirtualKeyCode(17).WithModifiers(input.ModifierCtrl),
+		chromedp.KeyEvent(kb.Escape, chromedp.KeyModifiers(input.ModifierCtrl)),
+		input.DispatchKeyEvent(input.KeyUp).WithKey("Control").WithCode("ControlLeft").WithWindowsVirtualKeyCode(17),
+		chromedp.Poll(`browserAddress.value.endsWith("/typed#released")`, nil),
+		chromedp.Poll(`document.activeElement.matches('#viewTabs [aria-controls="hostBrowser"]')`, nil),
 		chromedp.Click(`[data-browser="back"]`),
 		chromedp.Poll(`browserAddress.value.endsWith("/preview")`, nil),
 		chromedp.Click(`[data-browser="forward"]`),
-		chromedp.Poll(`browserAddress.value.endsWith("/typed#a")`, nil),
+		chromedp.Poll(`browserAddress.value.endsWith("/typed#released")`, nil),
 		chromedp.Evaluate(`browserTyping.dispatchEvent(new InputEvent("beforeinput", {inputType:"deleteContentBackward", cancelable:true}))`, nil),
 		chromedp.Poll(`browserAddress.value.endsWith("/typed#")`, nil),
 		chromedp.Evaluate(`browserTyping.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter"}))`, nil),
@@ -137,13 +149,18 @@ func TestBrowserControls(t *testing.T) {
 		chromedp.Click(`[aria-label="Terminal layout"]`),
 		chromedp.Click("#viewMenu button:first-child"),
 		chromedp.WaitVisible(`#shellTabs [data-state="ready"]`),
-		chromedp.Click("#addShell"),
+		chromedp.Evaluate(`returnKey.value = "Ctrl+Esc"`, nil),
+		chromedp.KeyEvent(kb.Escape, chromedp.KeyModifiers(input.ModifierCtrl)),
+		chromedp.Poll(`document.activeElement.matches('#shellTabs [role=tab]')`, nil),
+		chromedp.KeyEvent("c"),
 		chromedp.WaitVisible(`#shellTabs > div:nth-child(2)[data-state="ready"]`),
 		chromedp.Click("#shellTabs > div:first-child button:last-child"),
 		chromedp.Click("#confirmOk"),
 		chromedp.Poll(`shellTabs.children.length === 1 && shellTabs.innerText.includes("Shell 2")`, nil),
 		chromedp.Poll(`shellScreens.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA"`, nil),
-		chromedp.Click("#shellTabs button:last-child"),
+		chromedp.KeyEvent(kb.Escape, chromedp.KeyModifiers(input.ModifierCtrl)),
+		input.DispatchKeyEvent(input.KeyDown).WithKey("d").WithCode("KeyD"),
+		chromedp.WaitVisible("#confirmDialog"),
 		chromedp.Click("#confirmOk"),
 		chromedp.Poll(`document.activeElement === startShell`, nil),
 		chromedp.Click(`[aria-label="Maestro layout"]`),
@@ -225,6 +242,18 @@ func TestBrowserRemoveProjectWithMissingDirectory(t *testing.T) {
 		chromedp.Click("#removeCancel"),
 		selectProject(healthy),
 		chromedp.WaitVisible("#projectView"),
+		chromedp.Focus("#boardNewSession"),
+		input.DispatchKeyEvent(input.KeyDown).WithKey(":").WithCode("Semicolon"),
+		chromedp.WaitVisible("#commandQuery"),
+		chromedp.KeyEvent("crtsess"),
+		chromedp.Poll(`commandResults.firstElementChild?.innerText.includes("Create session")`, nil),
+		input.DispatchKeyEvent(input.KeyDown).WithKey("Enter").WithCode("Enter"),
+		chromedp.WaitVisible("#newSessionDialog"),
+		chromedp.KeyEvent(kb.Escape),
+		chromedp.Poll(`!newSessionDialog.open`, nil),
+		chromedp.Focus("#search"),
+		chromedp.KeyEvent("cd"),
+		chromedp.Poll(`document.querySelector("#search").value === "cd" && !newSessionDialog.open`, nil),
 		selectProject(missing),
 		chromedp.WaitVisible("#unavailableProjectView"),
 		chromedp.Click("#removeUnavailableProjectBtn"),
@@ -242,6 +271,70 @@ func TestBrowserRemoveProjectWithMissingDirectory(t *testing.T) {
 	for i, action := range actions {
 		if err := chromedp.Run(tab, action); err != nil {
 			t.Fatalf("browser action %d: %v", i, err)
+		}
+	}
+}
+
+func TestBrowserSessionShortcuts(t *testing.T) {
+	if os.Getenv("MAESTRO_TEST_CHROMIUM") == "" {
+		t.Skip("set MAESTRO_TEST_CHROMIUM to exercise session shortcuts")
+	}
+	t.Setenv("MAESTRO_TEST_HELPER", "1")
+	configureFakeAgentRace(t)
+	ts := newTestServer(t, AuthOptions{})
+	first, _ := setupTask(t, ts.URL, testutil.Repo(t))
+	second, _ := setupTask(t, ts.URL, testutil.Repo(t))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	alloc, release := chromedp.NewExecAllocator(ctx, chromedp.Headless, chromedp.Flag("no-sandbox", false))
+	defer release()
+	tab, closeTab := chromedp.NewContext(alloc)
+	defer closeTab()
+	id := strconv.FormatInt(first, 10)
+	actions := []chromedp.Action{
+		chromedp.Navigate(ts.URL),
+		chromedp.WaitVisible("[data-overview]"),
+		chromedp.Evaluate(`projectList.value = "`+id+`"; projectList.dispatchEvent(new Event("change"))`, nil),
+		chromedp.Poll(`state.project.id === `+id+` && document.querySelectorAll("[data-overview]").length === 1`, nil),
+		chromedp.ActionFunc(func(context.Context) error {
+			status, body := request(t, client(t), http.MethodPost, ts.URL+"/api/projects/"+strconv.FormatInt(second, 10)+"/tasks",
+				encodeBody(t, map[string]string{"title": "Other project", "agent": "fake"}))
+			if status != http.StatusCreated {
+				t.Fatalf("create task: %d %s", status, body)
+			}
+			return nil
+		}),
+		// Trigger a full polling cycle and a project metadata refresh while filtered.
+		chromedp.Evaluate(`void loadTasks(true).then(loadProjects).then(() => window.refreshed = true)`, nil),
+		chromedp.Poll(`window.refreshed === true`, nil),
+		chromedp.Focus("[data-overview]"),
+		input.DispatchKeyEvent(input.KeyDown).WithKey("w").WithCode("KeyW"),
+		chromedp.Poll(`commandResults.innerText.includes("Other project")`, nil),
+		chromedp.KeyEvent(kb.Escape),
+		chromedp.Click("[data-overview]"),
+		chromedp.Poll(`document.activeElement.matches("#terminal textarea")`, nil),
+		chromedp.Evaluate(`returnKey.value = "Ctrl+Esc"`, nil),
+		chromedp.KeyEvent(kb.Escape, chromedp.KeyModifiers(input.ModifierCtrl)),
+		chromedp.Poll(`document.activeElement === taskTitle`, nil),
+		chromedp.KeyEvent("f"),
+		chromedp.Poll(`isFullscreen() && document.activeElement.matches("#terminal textarea")`, nil),
+		chromedp.Poll(`returnHint.hidden`, nil),
+		chromedp.KeyEvent(kb.Escape, chromedp.KeyModifiers(input.ModifierCtrl)),
+		// Simulate Caps Lock without restarting a real agent.
+		chromedp.Evaluate(`window.restarts = 0; restartFresh = () => window.restarts++`, nil),
+		input.DispatchKeyEvent(input.KeyDown).WithKey("R").WithCode("KeyR"),
+		chromedp.Poll(`window.restarts === 0`, nil),
+		input.DispatchKeyEvent(input.KeyDown).WithKey("r").WithCode("KeyR").WithModifiers(input.ModifierShift),
+		chromedp.Poll(`window.restarts === 1`, nil),
+		input.DispatchKeyEvent(input.KeyDown).WithKey(":").WithCode("Semicolon"),
+		chromedp.KeyEvent("session actions"),
+		input.DispatchKeyEvent(input.KeyDown).WithKey("Enter").WithCode("Enter"),
+		chromedp.Poll(`!actionsMenu.hidden && actionsMenu.contains(document.activeElement)`, nil),
+	}
+	for i, action := range actions {
+		if err := chromedp.Run(tab, action); err != nil {
+			t.Fatalf("session shortcut action %d: %v", i, err)
 		}
 	}
 }

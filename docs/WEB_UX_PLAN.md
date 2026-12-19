@@ -22,3 +22,20 @@ Put **Add project** directly on the first-run screen and explain repository and 
 Reviewed the embedded app in Chromium with sample data at 1366×768 and 390×844, plus the Go task API and browser code. Live agent and forge operations remain untested.
 
 Before release, test two projects with 20 sessions, one waiting agent and a disconnected runtime. Verify keyboard focus through multiple refreshes, visible notices with both phone keyboards, and return from a filtered board. Check first run with Git and ordinary folders, then diff, PR draft cancellation and archive recovery. Include AA contrast and reduced-motion checks.
+
+## Keyboard-only acceptance
+
+- Sign in with Tab and Enter. Add a project using folder buttons, then press
+  c to create a session. Type command letters in the prompt and the agent.
+  Verify they reach the focused editor and Escape reaches the agent in fullscreen.
+- Return with Ctrl+Esc (Ctrl+Backtick on Windows). Press ? to inspect the
+  bindings. Change the return key and disable single-character shortcuts.
+  Reload, verify both preferences, then restore defaults.
+- Use Ctrl/Cmd+K to search for a session. Navigate filtered rows and board
+  lanes across several refreshes. Verify focus stays on the right task.
+- Open a session, review the diff and resize it with the arrow keys. Cancel
+  a PR draft, cancel Archive, then confirm Archive and reopen the session.
+- With both optional views enabled, open two terminals, switch, rename,
+  reorder and close one. Split the workspace using the layout menu. Focus
+  a remote page, type into it, return to Maestro and switch back to List.
+- Repeat on Linux, Windows and macOS with Chromium, Firefox and Safari where available.

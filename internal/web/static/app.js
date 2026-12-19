@@ -90,6 +90,7 @@ function show(id) {
 }
 
 function showLogin() {
+  $("commands").close();
   workspace.reset();
   $("removeDialog").close();
   $("newSessionDialog").close();
@@ -131,6 +132,7 @@ function toggleFullscreen() {
     closeDrawer();
   }
   workspace.render();
+  if (entering) termState.inst?.focus();
   requestAnimationFrame(() => fitTerminal());
 }
 
@@ -165,7 +167,10 @@ function renderProjects() {
 
 let selection = 0;
 async function loadProjects() {
-  state.projects = await api("/api/projects");
+  const projects = await api("/api/projects");
+  const cached = new Map(state.projects.map(p => [p.id, p.tasks]));
+  for (const project of projects) project.tasks ??= cached.get(project.id);
+  state.projects = projects;
   renderProjects();
 }
 
@@ -493,16 +498,19 @@ async function loadTasks(all = false) {
   const project = state.project;
   if (!project) return;
   const request = ++taskRequest;
-  const targets = state.projects.filter(p => p.id === project.id || (all && !$("projectList").value));
+  // The switcher, command palette and needs-input navigation span all projects.
+  const targets = state.projects.filter(p => all || p.id === project.id);
   const summary = api("/api/activity").catch(() => ({}));
   await Promise.all(targets.map(async p => {
     try {
       const tasks = await api("/api/projects/" + p.id + "/tasks?archived=1");
       if (request !== taskRequest) return;
-      p.tasks = tasks || [];
-      if (p.id === project.id) state.tasks = p.tasks;
+      const current = state.projects.find(item => item.id === p.id);
+      if (!current) return;
+      current.tasks = tasks || [];
+      if (p.id === project.id) state.tasks = current.tasks;
     } catch (err) {
-      toast(err.message, "bad");
+      if (p.id === project.id || !$("projectList").value) toast(err.message, "bad");
     }
   }));
   const latest = await summary;
@@ -594,7 +602,7 @@ function renderStatusRow() {
   const task = state.task;
   if (!task) return;
   $("taskTitle").textContent = baseName(state.project.root) + " / " + task.title;
-  $("taskTitle").title = task.title;
+  $("taskTitle").title = task.title + " · Enter to focus terminal";
   $("worktree").replaceChildren(el("span", {title: task.worktree}, state.project.no_worktree ? task.worktree : "Worktree  ·  " + task.branch), ...prBadges(task));
   const badges = $("taskBadges");
   badges.textContent = "";
@@ -665,6 +673,7 @@ function renderActions() {
   const menu = $("actionsMenu");
   // Keep the focused menu item mounted while polling updates the session.
   if (!menu.hidden) return;
+  const focusedAction = actions.contains(document.activeElement) && document.activeElement.getAttribute("aria-label");
   actions.textContent = "";
   menu.textContent = "";
   $("actionsWrap").hidden = !task;
@@ -681,6 +690,11 @@ function renderActions() {
       "Merge PR #" + task.pr_number + " into " + (task.pr_base || task.base_branch) + "?"));
   }
   for (const factory of workflow) actions.append(factory());
+
+  if (focusedAction) {
+    const target = Array.from(actions.children).find(button => button.getAttribute("aria-label") === focusedAction);
+    (target || $("actionsBtn")).focus({preventScroll:true});
+  }
 
   // Actions that do not belong to the push/PR flow live in the dropdown. On
   // narrow layouts the inline workflow buttons are hidden, so the dropdown
@@ -781,13 +795,6 @@ function openTerminal(task) {
       resetTouchModifiers();
     }
     sendRawInput(data);
-  });
-  inst.attachCustomKeyEventHandler((event) => {
-    if (event.type === "keydown" && event.key === "Escape" && isFullscreen()) {
-      exitFullscreen();
-      return false;
-    }
-    return true;
   });
   termState.observer = new ResizeObserver(() => {
     if (termState.interactive) fitTerminal();
@@ -1136,6 +1143,22 @@ function initSplitter(panel = "sidebar", direction = 1) {
   let dragging = false;
   let startX = 0;
   let startW = 0;
+  splitter.removeAttribute("aria-hidden");
+  splitter.tabIndex = 0;
+  splitter.setAttribute("role", "separator");
+  splitter.setAttribute("aria-orientation", "vertical");
+  splitter.setAttribute("aria-label", "Resize " + panel);
+  function resize(width) {
+    sidebar.style.width = Math.min(Math.max(width, direction === 1 ? 220 : 310), $("shell").clientWidth - 420) + "px";
+    splitter.setAttribute("aria-valuenow", Math.round(100 * sidebar.offsetWidth / $("shell").clientWidth));
+    fitTerminalSoon();
+  }
+  splitter.onkeydown = e => {
+    if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    e.preventDefault();
+    resize(sidebar.offsetWidth + direction * (e.key === "ArrowLeft" ? -24 : 24));
+    localStorage.setItem("maestro." + panel + "Width", String(sidebar.offsetWidth));
+  };
   splitter.addEventListener("pointerdown", (e) => {
     dragging = true;
     startX = e.clientX;
@@ -1145,9 +1168,7 @@ function initSplitter(panel = "sidebar", direction = 1) {
   });
   splitter.addEventListener("pointermove", (e) => {
     if (!dragging) return;
-    const width = Math.min(Math.max(startW + direction * (e.clientX - startX), direction === 1 ? 220 : 310), $("shell").clientWidth - 420);
-    sidebar.style.width = width + "px";
-    fitTerminalSoon();
+    resize(startW + direction * (e.clientX - startX));
   });
   const stop = () => {
     if (!dragging) return;
@@ -1187,10 +1208,17 @@ async function browseTo(path) {
         class: "picker-item",
         onclick: () => browseTo(data.path.replace(/\\$/, "") + "/" + name),
         role: "button", tabindex: "0",
+        onkeydown: e => {
+          if (["Enter", " "].includes(e.key)) {
+            e.preventDefault();
+            e.currentTarget.click();
+          }
+        },
       },
         el("span", { class: "name" }, name + "/"),
       ));
     }
+    if ($("pickerDialog").open) (list.firstElementChild?.matches("[role=button]") ? list.firstElementChild : $("pickerUp")).focus();
     $("pickerUp").onclick = () => browseTo(data.parent);
   } catch (err) {
     toast(err.message, "bad");
@@ -1735,8 +1763,13 @@ async function archiveTask() {
         const updated = await post(taskPath() + "/workflow", { action: "archive", stop_agent: true });
         updateOpenTask(projectID, updated);
         toast("Session archived", "ok");
+        if (state.project?.id === projectID && state.task?.id === task.id) {
+          exitFullscreen();
+          setSessionView(state.sessionView);
+          if ($("confirmDialog").open)
+            $("confirmDialog").addEventListener("close", () => $("boardNewSession").focus(), {once:true});
+        }
         await loadTasks();
-        renderStatusRow();
       } catch (err) {
         toast("Archive failed: " + err.message, "bad");
         throw err;
@@ -2043,7 +2076,7 @@ $("newSessionForm").addEventListener("submit", async (event) => {
 
 $("exitFullscreen").addEventListener("click", exitFullscreen);
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !$("newSessionDialog").open && isFullscreen()) exitFullscreen();
+  if (event.key === "Escape" && !event.target.closest("#terminal, #shellScreens, #browserScreen") && !$("newSessionDialog").open && isFullscreen()) exitFullscreen();
 });
 
 // ---------- action dialogs ----------

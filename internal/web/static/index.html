@@ -15,6 +15,7 @@
 <div id="app">
   <nav id="viewBar" aria-label="Workspace views" hidden>
     <div id="viewTabs"></div>
+    <button id="shortcutHelp" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">⌨</button>
     <button id="logoutBtn" class="icon-btn hidden" aria-label="Sign out"></button>
   </nav>
   <div id="viewMenu" popover></div>
@@ -101,7 +102,7 @@
           <div id="statusRow">
             <button id="backBtn" class="icon-btn" aria-label="Toggle sessions"></button>
             <button id="returnBoardBtn" class="icon-btn" type="button" aria-label="Open session board"></button>
-            <span id="taskTitle" class="title"></span>
+            <span id="taskTitle" tabindex="0" title="Enter agent terminal" class="title"></span>
             <div id="taskBadges" class="badges"></div>
             <div id="taskActions" class="actions"></div>
             <button id="taskTerminal" class="icon-btn" aria-label="Open in terminal" hidden></button>
@@ -137,7 +138,7 @@
         <button id="diffClose" class="icon-btn" aria-label="Close diff"></button>
       </div>
       <div id="diffMeta"></div>
-      <div id="diffText"></div>
+      <div id="diffText" tabindex="0"></div>
     </aside>
   </div>
 
@@ -164,7 +165,7 @@
       <input id="browserTyping" aria-label="Type into remote page" placeholder="Type into remote page" autocomplete="off">
     </section>
   </div>
-  <button id="exitFullscreen" class="exit-chip hidden" type="button">Exit full screen (Esc)</button>
+  <button id="exitFullscreen" class="exit-chip hidden" type="button">Exit full screen</button>
   <div id="toasts" aria-live="polite"></div>
 
   <dialog id="newSessionDialog" class="modal" aria-labelledby="newSessionHeading">
@@ -327,11 +328,23 @@
     </div>
   </dialog>
 </div>
+<div id="returnHint" hidden></div>
+<dialog id="commands" class="modal" aria-labelledby="commandTitle">
+  <header><strong id="commandTitle"></strong><button id="commandClose" aria-label="Close">×</button></header>
+  <input id="commandQuery" type="search" placeholder="Search commands, sessions and projects" aria-label="Search commands" autocomplete="off">
+  <div id="commandResults"></div>
+  <footer>↑ ↓ Navigate · Enter Select · Esc Close · Ctrl/Cmd+K Commands</footer>
+  <details><summary>Keyboard preferences</summary>
+    <label>Return to Maestro <select id="returnKey"><option>Ctrl+Esc</option><option>Ctrl+Backtick</option><option>Shift+Esc</option><option>F8</option></select></label>
+    <label><input id="letters" type="checkbox"> Single-character shortcuts</label>
+  </details>
+</dialog>
 <script src="/assets/vendor/xterm.min.js"></script>
 <script src="/assets/vendor/xterm-addon-fit.min.js"></script>
 <script src="/assets/browser.js"></script>
 <script src="/assets/terminals.js"></script>
 <script src="/assets/workspace.js"></script>
 <script src="/assets/app.js"></script>
+<script src="/assets/shortcuts.js"></script>
 </body>
 </html>

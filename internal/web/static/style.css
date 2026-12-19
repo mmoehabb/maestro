@@ -2156,3 +2156,29 @@ button svg {
   #viewTabs button:first-child { font-size: 13px; padding-inline: 9px; }
   #viewTabs svg, #viewTabs button:last-child { display: none; }
 }
+
+#shortcutHelp {
+  background: transparent;
+  color: var(--muted);
+  padding: 0 10px;
+  margin-inline-start: 8px;
+}
+#returnHint {
+  position: fixed; bottom: 6px; right: 12px; z-index: 100;
+  pointer-events: none; background: var(--panel-2); color: var(--muted);
+  padding: 3px 8px; border-radius: 5px; font-size: 11px;
+}
+#commands { width: min(580px, 94vw); }
+#commands header, #commandResults button { display:flex; align-items:center; gap:12px; }
+#commands header { justify-content:space-between; }
+#commandQuery { width:100%; margin:12px 0; }
+#commandResults { max-height:45vh; overflow:auto; }
+#commandResults button { width:100%; padding:10px; text-align:left; background:transparent; color:var(--text); }
+#commandResults button.current, #commandResults button:hover { background:var(--panel-3); }
+#commandResults small { width:22%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--muted); }
+#commandResults span { flex:1; overflow-wrap:anywhere; }
+#commands footer, #commands details { color:var(--muted); margin-top:12px; font-size:13px; }
+#commands label { display:block; margin-top:8px; }
+#commands input[type=checkbox] { width:auto; height:auto; }
+kbd { color:var(--accent-2); margin-left:auto; white-space:nowrap; }
+[tabindex]:focus-visible, summary:focus-visible { outline:2px solid var(--accent-2); outline-offset:-2px; }

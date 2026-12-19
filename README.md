@@ -144,6 +144,40 @@ maestro service stop                   # agents save their history first
 - The UI ships inside the binary (no external assets) and is responsive, so
   sessions are usable from a phone.
 
+### Web keyboard shortcuts
+
+Press **Ctrl+Esc** inside an agent, terminal or remote browser to return to
+Maestro. Windows uses **Ctrl+Backtick** by default. Press Enter on the session
+title, terminal tab or selected Browser tab to go back in. Other keys go to
+the embedded application. Text fields and dialogs keep their editing keys.
+
+Press **?** for shortcuts in the current view, or use the keyboard button.
+Open **Keyboard preferences** there to change the return key or turn off
+single-character shortcuts. Preferences are local to this browser.
+
+| Keys | Web action |
+|---|---|
+| `Ctrl+K` / `Cmd+K` or `:` | Search commands, projects, sessions and terminals. Use arrows and Enter to choose. |
+| `1`, `2`, `3` | Maestro, Terminal, Browser (when enabled) |
+| `[`, `]` | Previous or next workspace, or shell in Terminal |
+| `w`, `/`, `i` | Switch session, search, jump to next session needing input |
+| `j`, `k`, arrows, Enter | Browse sessions and open the focused row or card |
+| `b`, `l`, `s` | Board, list, toggle sidebar |
+| `c` | Create session or new host terminal |
+| `d` | Confirm archive of the open session or close a host terminal |
+| `o`, `f`, `t` | Actions, fullscreen, worktree terminal |
+| `,`, `n`, `h` | Rename, notes, timeline |
+| `a`, `x`, `Shift+R`, `u` | Switch agent, stop, restart fresh, reopen |
+| `Shift+D`, `Shift+C` | Diff, save checkpoint |
+| `p`, `Shift+P`, `m` | Push, create PR, merge PR |
+| `F2`, `Shift+Left/Right` | Rename or move a host terminal |
+| `/`, `r` in Browser | Focus address, reload |
+
+Session actions apply to the open session. When browsing rows, open one first.
+Archive stops the agent and keeps history and the worktree. Cleanup is separate.
+
+## Terminal UI keyboard shortcuts
+
 The prefix is `ctrl+m` after the terminal confirms keyboard disambiguation, otherwise `ctrl+b`. Enter always reaches the agent. Use `prefix ?` for help:
 
 | Keys | Action |

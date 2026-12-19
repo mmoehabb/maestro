@@ -3,6 +3,7 @@ const hostBrowserUI = (() => {
   const panel = byId("hostBrowser"), screen = byId("browserScreen");
   const address = byId("browserAddress"), status = byId("browserStatus");
   let socket, latestFrame, painting = false, touch;
+  const pressed = new Map();
   const send = message => {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
   };
@@ -46,6 +47,7 @@ const hostBrowserUI = (() => {
   }
   function clearPage() {
     setRunning(false);
+    pressed.clear();
     socket = null;
     touch = null;
     byId("browserTyping").value = "";
@@ -120,7 +122,18 @@ const hostBrowserUI = (() => {
   for (const name of ["keydown","keyup"]) screen.addEventListener(name,e => {
     if (!socket) return;
     e.preventDefault();e.stopPropagation();
-    send({type:name==="keydown"?"keyDown":"keyUp",key:e.key,code:e.code,keyCode:e.keyCode,modifiers:+e.altKey+2*e.ctrlKey+4*e.metaKey+8*e.shiftKey,text:name==="keydown" && !e.ctrlKey && !e.metaKey && e.key.length===1?e.key:""});
+    const key = {key:e.key, code:e.code, keyCode:e.keyCode};
+    const down = name === "keydown";
+    if (down) pressed.set(e.code, key);
+    else pressed.delete(e.code);
+    send({...key, type:down ? "keyDown" : "keyUp",
+      modifiers:+e.altKey + 2*e.ctrlKey + 4*e.metaKey + 8*e.shiftKey,
+      text:down && !e.ctrlKey && !e.metaKey && e.key.length === 1 ? e.key : ""});
+  });
+  // Focus can move to Maestro before the physical keyup reaches the canvas.
+  screen.addEventListener("blur", () => {
+    for (const key of pressed.values()) send({...key, type:"keyUp", modifiers:0});
+    pressed.clear();
   });
   const typing = byId("browserTyping");
   function editKey(event, key) {

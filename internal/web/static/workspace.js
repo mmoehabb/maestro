@@ -237,6 +237,9 @@ function createWorkspace() {
     render();
   }).observe(root);
   return {
+    active: () => active,
+    enabledViews: () => enabled ? Object.keys(tabs).filter(id => !tabs[id].hidden) : [],
+    activate,
     render, focused: id => active === id,
     openTerminal(target) {
       if (enabled && !tabs.hostPanel.hidden) activate("hostPanel", target);

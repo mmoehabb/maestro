@@ -1,6 +1,7 @@
 // Each shell owns its terminal, socket, and flow-control callbacks.
 function createShellManager() {
   const tabs = $("shellTabs"), screens = $("shellScreens");
+  const sessionRename = new WeakMap();
   const sessions = new Map();
   let current, sequence = 0, dragging;
 
@@ -63,6 +64,7 @@ function createShellManager() {
       };
       input.select();
     }
+    sessionRename.set(tab, rename);
     title.ondblclick = rename;
     title.onkeydown = e => { if (e.key === "F2") rename(); };
     title.draggable = true;
@@ -105,6 +107,12 @@ function createShellManager() {
     for (const session of sessions.values()) session.disconnect();
   });
   return {
+    rename: tab => sessionRename.get(tab)?.(),
+    move(tab, delta) {
+      const neighbor = delta < 0 ? tab.previousElementSibling : tab.nextElementSibling;
+      if (neighbor) tabs.insertBefore(tab, delta < 0 ? neighbor : neighbor.nextSibling);
+      tab.firstChild.focus();
+    },
     show(target) { if (target || !sequence) add(target); },
     focus,
     textarea: () => current?.textarea(),

@@ -150,19 +150,19 @@
       <div id="shellScreens"></div>
       <button id="startShell" hidden>New Terminal</button>
     </section>
-    <section hidden id="hostBrowser" aria-label="Host browser">
-      <form id="browserNav">
-        <button type="button" data-browser="back" aria-label="Back">←</button>
-        <button type="button" data-browser="forward" aria-label="Forward">→</button>
-        <button type="button" data-browser="reload" aria-label="Reload">↻</button>
-        <input id="browserAddress" aria-label="Address" placeholder="localhost:3000" autocomplete="off" required>
-        <button id="browserStart" type="button" hidden>Start</button>
-        <button>Go</button>
-        <button type="button" id="browserEnd">End</button>
-      </form>
-      <span id="browserStatus" role="status"></span>
-      <canvas id="browserScreen" tabindex="0" aria-label="Interactive host browser"></canvas>
-      <input id="browserTyping" aria-label="Type into remote page" placeholder="Type into remote page" autocomplete="off">
+    <section hidden id="hostDesktop" aria-label="Host desktop">
+      <div id="desktopNav">
+        <button id="desktopStart">Connect</button><button hidden id="desktopEnd">Disconnect</button>
+        <select id="monitorChoice" aria-label="Monitor"><option>All displays</option></select>
+        <select id="desktopQuality" aria-label="Quality"><option>Auto</option><option>Quality</option><option>Performance</option></select>
+        <select id="desktopRate" aria-label="Frame rate"><option>30 fps</option><option>60 fps</option></select>
+        <select id="desktopZoom" aria-label="Zoom"><option>Fit</option><option>100%</option><option>150%</option><option>200%</option></select>
+        <select id="desktopKeys" aria-label="Send keys"><option>Send keys</option></select>
+        <button id="desktopFull">Fullscreen</button>
+        <span id="desktopStatus" role="status">Connect to control the entire host desktop</span>
+      </div>
+      <div id="desktopViewport"><video inert autoplay muted playsinline id="desktopScreen" tabindex="-1" aria-label="Interactive desktop"></video></div>
+      <input id="desktopTyping" aria-label="Remote keyboard" placeholder="Remote keyboard" autocomplete="off" autocapitalize="off">
     </section>
   </div>
   <button id="exitFullscreen" class="exit-chip hidden" type="button">Exit full screen</button>
@@ -341,7 +341,7 @@
 </dialog>
 <script src="/assets/vendor/xterm.min.js"></script>
 <script src="/assets/vendor/xterm-addon-fit.min.js"></script>
-<script src="/assets/browser.js"></script>
+<script src="/assets/desktop.js"></script>
 <script src="/assets/terminals.js"></script>
 <script src="/assets/workspace.js"></script>
 <script src="/assets/app.js"></script>

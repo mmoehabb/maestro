@@ -1,16 +1,16 @@
 // Panes stay mounted. CSS order changes without reparenting live xterm instances.
 function createWorkspace() {
   const root = $("workspace"), menu = $("viewMenu");
-  const names = {shell: "Maestro", hostPanel: "Terminal", hostBrowser: "Browser"};
+  const names = {shell: "Maestro", hostPanel: "Terminal", hostDesktop: "Desktop"};
   const paths = {
     shell: panelPath,
     hostPanel: terminalPath,
-    hostBrowser: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20",
+    hostDesktop: "M2 3h20v14H2zM12 17v4M7 21h10",
   };
   const tabs = {}, dividers = [];
   const min = 320, gap = 8;
   let layout = ["shell"], active = "shell", widths = [1];
-  let enabled = false, maximized = false, browserStarted = false, dragged, preview;
+  let enabled = false, maximized = false, dragged, preview;
   const compact = () => root.clientWidth <= 880 || !fits(layout.length);
   const fits = n => root.clientWidth >= min * n + gap * (n - 1);
 
@@ -45,10 +45,7 @@ function createWorkspace() {
     });
     focus(active);
     if (visible.includes("hostPanel")) shells.show(terminalTarget);
-    if (visible.includes("hostBrowser") && !browserStarted) {
-      browserStarted = true;
-      hostBrowserUI.open();
-    }
+    hostDesktopUI.visible(visible.includes("hostDesktop"));
   }
 
   function activate(id, terminalTarget) {
@@ -59,7 +56,7 @@ function createWorkspace() {
     active = id;
     render(terminalTarget);
     if (id === "hostPanel") shells.focus();
-    else if (id === "hostBrowser") ($("browserStart").hidden ? $("browserAddress") : $("browserStart")).focus();
+    else if (id === "hostDesktop") ($("desktopStart").hidden ? $("desktopScreen") : $("desktopStart")).focus();
     else if (termState.inst && !mobileTerminal.matches) termState.inst.focus();
     else tabs[id].firstChild.focus();
   }
@@ -248,14 +245,14 @@ function createWorkspace() {
       $("taskTerminal").hidden = !session.terminal_enabled;
       enabled = true;
       tabs.hostPanel.hidden = !session.terminal_enabled;
-      tabs.hostBrowser.hidden = !session.browser_enabled;
+      tabs.hostDesktop.hidden = !session.desktop_enabled;
       render();
     },
     reset() {
       closeMenu();
       shells.reset();
-      hostBrowserUI.end();
-      enabled = browserStarted = maximized = false;
+      hostDesktopUI.end();
+      enabled = maximized = false;
       active = "shell";
       layout = [active];
       widths = [1];

@@ -67,13 +67,13 @@ func TestHostTerminalAccess(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, err := New(context.Background(), writeFakeAgentConfig(t, t.TempDir()), Options{
-				Auth: AuthOptions{Password: "test"}, TerminalEnabled: tc.enabled,
+				Auth: AuthOptions{Password: "test"}, DesktopEnabled: tc.enabled, TerminalEnabled: tc.enabled,
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(s.Close)
-			for _, path := range []string{hostStreamPath, "/api/projects/1/tasks/1/terminal/stream?cols=80&rows=24"} {
+			for _, path := range []string{"/api/desktop/stream", hostStreamPath, "/api/projects/1/tasks/1/terminal/stream?cols=80&rows=24"} {
 				r := httptest.NewRequest(http.MethodGet, path, nil)
 				r.Host, r.RemoteAddr = tc.host, "127.0.0.1:1234"
 				if tc.origin != "" {

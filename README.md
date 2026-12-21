@@ -66,8 +66,8 @@ maestro service status
 maestro service stop                   # agents save their history first
 ```
 
-- **Maestro**, **Terminal**, and **Browser** are workspace tabs. To enable both optional views, run
-  `maestro serve --enable-terminal --enable-browser`. The same flags work with
+- **Maestro**, **Terminal**, and **Desktop** are workspace tabs. To enable both optional views, run
+  `maestro serve --enable-terminal --enable-desktop`. The same flags work with
   `maestro service start`. Sign in with the web password, even on loopback.
 - Select a tab to focus its pane or replace the focused view. On wider screens,
   use the arrow beside a tab to **Open Left** or **Open Right**, or drag the tab
@@ -84,9 +84,29 @@ maestro service stop                   # agents save their history first
   Background shells keep running. Reloading or closing the web page, losing the
   connection, or signing out ends the shells. For remote access, use the web
   sign-in over a TLS proxy or use an SSH tunnel to a loopback-bound server.
-- **Browser** requires Chromium on the server. Addresses such as
-  `http://localhost:3000` resolve on the host. Each web tab gets a temporary
-  profile. **End**, disconnecting, or signing out clears the session.
+- **Desktop** shares the logged-in Linux X11 session, including visible windows
+  and the pointer. Anyone with the web password can take full control while
+  enabled, without local confirmation. Only one client can connect at a time.
+  The old `--enable-browser` flag is retired. Enable desktop access explicitly.
+  Start Maestro from the graphical session with `DISPLAY` and X authorization
+  available. Install FFmpeg with x11grab and libvpx and enable XTEST.
+  Wayland, macOS and Windows hosts do not support sharing.
+- For Tailscale, run `maestro serve --host "$(tailscale ip -4)" --enable-desktop`.
+  Allow trusted clients to reach the same port (default 3484) over both TCP
+  and UDP. Connect directly to the host address. WebRTC video has no relay
+  fallback, so forwarding only HTTP or using an SSH tunnel alone will fail.
+- Open **Desktop** and choose **Connect**. Select a monitor or all displays.
+  Auto adjusts resolution and bitrate with network conditions. Quality uses
+  native resolution and Performance caps width at 960 pixels. Try 30 fps if
+  60 fps overloads the host. RTT measures network round trips, not display lag.
+  Use Fit or zoom and Shift+wheel to pan. On touchscreens tap to click, hold
+  for right-click, scroll with two fingers and drag to pan when zoomed.
+  Click the video to give it keyboard focus. Switching monitors or resuming a
+  hidden pane waits for fresh video before accepting input. The mobile keyboard
+  supports printable ASCII on a US host keyboard layout.
+  **Send keys** forwards common i3 shortcuts intercepted by the client.
+  Hiding the pane pauses capture and retains control. **Disconnect**, sign-out
+  or closing the connection frees the slot and leaves host applications open.
 - In Add Project, select **Use existing directory (no worktree)** to run sessions
   directly in the selected folder, including folders without Git. Maestro
   saves this mode with the project.
@@ -146,9 +166,9 @@ maestro service stop                   # agents save their history first
 
 ### Web keyboard shortcuts
 
-Press **Ctrl+Esc** inside an agent, terminal or remote browser to return to
+Press **Ctrl+Esc** inside an agent, terminal or remote desktop to return to
 Maestro. Windows uses **Ctrl+Backtick** by default. Press Enter on the session
-title, terminal tab or selected Browser tab to go back in. Other keys go to
+title, terminal tab or selected Desktop tab to go back in. Other keys go to
 the embedded application. Text fields and dialogs keep their editing keys.
 
 Press **?** for shortcuts in the current view, or use the keyboard button.
@@ -158,7 +178,7 @@ single-character shortcuts. Preferences are local to this browser.
 | Keys | Web action |
 |---|---|
 | `Ctrl+K` / `Cmd+K` or `:` | Search commands, projects, sessions and terminals. Use arrows and Enter to choose. |
-| `1`, `2`, `3` | Maestro, Terminal, Browser (when enabled) |
+| `1`, `2`, `3` | Maestro, Terminal, Desktop (when enabled) |
 | `[`, `]` | Previous or next workspace, or shell in Terminal |
 | `w`, `/`, `i` | Switch session, search, jump to next session needing input |
 | `j`, `k`, arrows, Enter | Browse sessions and open the focused row or card |
@@ -171,7 +191,6 @@ single-character shortcuts. Preferences are local to this browser.
 | `Shift+D`, `Shift+C` | Diff, save checkpoint |
 | `p`, `Shift+P`, `m` | Push, create PR, merge PR |
 | `F2`, `Shift+Left/Right` | Rename or move a host terminal |
-| `/`, `r` in Browser | Focus address, reload |
 
 Session actions apply to the open session. When browsing rows, open one first.
 Archive stops the agent and keeps history and the worktree. Cleanup is separate.

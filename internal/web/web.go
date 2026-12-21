@@ -30,7 +30,7 @@ type AuthOptions struct {
 
 type Options struct {
 	Auth            AuthOptions
-	BrowserEnabled  bool
+	DesktopEnabled  bool
 	TerminalEnabled bool
 }
 
@@ -44,9 +44,10 @@ type Server struct {
 	closeOnce       sync.Once
 	ctx             context.Context
 	cancel          context.CancelFunc
-	browserEnabled  bool
+	desktopEnabled  bool
 	terminalEnabled bool
 	terminalMu      sync.Mutex
+	desktopBusy     bool
 	terminals       sync.WaitGroup
 }
 
@@ -57,7 +58,7 @@ func (s *Server) context() context.Context {
 
 // New builds the web server over the given data directory.
 func New(ctx context.Context, paths config.Paths, options Options) (*Server, error) {
-	if options.TerminalEnabled || options.BrowserEnabled {
+	if options.TerminalEnabled || options.DesktopEnabled {
 		options.Auth.Required = true
 		if options.Auth.Password == "" {
 			return nil, errors.New("host access requires a web password")
@@ -75,7 +76,7 @@ func New(ctx context.Context, paths config.Paths, options Options) (*Server, err
 		projects:        newRegistry(paths),
 		ctx:             lifetime,
 		cancel:          cancel,
-		browserEnabled:  options.BrowserEnabled,
+		desktopEnabled:  options.DesktopEnabled,
 		terminalEnabled: options.TerminalEnabled,
 	}
 	s.routes()
@@ -141,8 +142,8 @@ func (s *Server) routes() {
 	mux.HandleFunc("GET /api/session", s.sessionInfo)
 	mux.HandleFunc("POST /api/login", s.auth.login)
 	mux.HandleFunc("POST /api/logout", s.protect(s.auth.logout))
-	if s.browserEnabled {
-		mux.HandleFunc("GET /api/browser/stream", s.protect(s.browserStream))
+	if s.desktopEnabled {
+		mux.HandleFunc("GET /api/desktop/stream", s.protect(s.desktopStream))
 	}
 	if s.terminalEnabled {
 		mux.HandleFunc("GET /api/projects/{id}/tasks/{task}/terminal/stream", s.protect(s.terminalStream))
@@ -212,7 +213,7 @@ func (s *Server) sessionInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"auth_required":    s.auth.required,
 		"authenticated":    !s.auth.required || s.auth.allow(r),
-		"browser_enabled":  s.browserEnabled,
+		"desktop_enabled":  s.desktopEnabled,
 		"terminal_enabled": s.terminalEnabled,
 	})
 }

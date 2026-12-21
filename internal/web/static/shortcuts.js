@@ -9,9 +9,9 @@
   letters.onchange = () => localStorage.setItem("maestro.letters", letters.checked);
   const all = selector => Array.from(document.querySelectorAll(selector));
   const visible = node => node.getClientRects().length && getComputedStyle(node).visibility !== "hidden";
-  const embedded = node => node.closest?.("#terminal, #shellScreens .xterm, #browserScreen, #browserTyping");
+  const embedded = node => node.closest?.("#terminal, #shellScreens .xterm, #desktopScreen, #desktopTyping");
   const rows = "[data-session], [data-overview], [data-board-session]";
-  const views = {shell:"Maestro", hostPanel:"Terminal", hostBrowser:"Browser"};
+  const views = {shell:"Maestro", hostPanel:"Terminal", hostDesktop:"Desktop"};
   const taskKeys = {
     "Switch agent…":"a", "Restart fresh":"R", "Timeline":"h", "Notes…":"n",
     "Rename…":",", "Save checkpoint":"C", "Stop agent":"x", Archive:"d",
@@ -58,11 +58,15 @@
     }
     cycle(items, current, delta)?.focus();
   }
-  function returnFocus() {
+  async function returnFocus() {
+    if (document.fullscreenElement === $("hostDesktop")) {
+      try { await document.exitFullscreen(); }
+      catch { if (document.fullscreenElement) return; }
+    }
     exitFullscreen();
     const pane = workspace.active();
     if (pane === "hostPanel") ($("shellTabs").querySelector('[aria-selected=true]') || $("addShell")).focus();
-    else if (pane === "hostBrowser") document.querySelector('#viewTabs [aria-controls="hostBrowser"]').focus();
+    else if (pane === "hostDesktop") document.querySelector('#viewTabs [aria-controls="hostDesktop"]').focus();
     else $("taskTitle").focus();
   }
   let hintTimer;
@@ -116,11 +120,10 @@
         add(delta < 0 ? "[" : "]", delta < 0 ? "Previous workspace" : "Next workspace",
           () => workspace.activate(cycle(enabled, pane, delta)));
     }
-    if (pane === "hostBrowser") {
-      if (!$("browserAddress").disabled) add("/", "Focus address", () => { $("browserAddress").focus(); $("browserAddress").select(); });
-      for (const btn of all("[data-browser], #browserStart, #browserEnd").filter(visible))
-        if (!btn.disabled) add(btn.dataset.browser === "reload" ? "r" : "", btn.getAttribute("aria-label") || btn.textContent, () => btn.click());
-      if ($("browserScreen").tabIndex === 0) add("", "Focus remote page", () => $("browserScreen").focus());
+    if (pane === "hostDesktop") {
+      for (const btn of all("#desktopStart, #desktopEnd").filter(visible))
+        if (!btn.disabled) add("", btn.getAttribute("aria-label") || btn.textContent, () => btn.click());
+      if ($("desktopScreen").tabIndex === 0) add("", "Focus remote desktop", () => $("desktopScreen").focus());
     }
     if (pane === "shell") {
       add("", "Add project", openPicker);
@@ -276,10 +279,6 @@
       return;
     }
     if (node.closest("input,textarea,select,[contenteditable]")) {
-      if (node === $("browserAddress") && e.key === "Escape") {
-        consume(e);
-        returnFocus();
-      }
       if (node === $("search") && ["Enter","ArrowDown","Escape"].includes(e.key)) {
         consume(e);
         if (e.key === "Escape") (state.task ? $("taskTitle") : $("boardNewSession")).focus();
@@ -312,9 +311,9 @@
       if (node.id === "taskTitle") {
         consume(e);
         termState.inst?.focus();
-      } else if (node.closest(".selected") && workspace.focused("hostBrowser") && $("browserScreen").tabIndex === 0) {
+      } else if (node.closest(".selected") && workspace.focused("hostDesktop") && $("desktopScreen").tabIndex === 0) {
         consume(e);
-        $("browserScreen").focus();
+        $("desktopScreen").focus();
       }
       return;
     }

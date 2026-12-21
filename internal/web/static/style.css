@@ -1767,11 +1767,13 @@ button svg {
   display: none;
 }
 
-#browserNav { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
-#browserAddress { flex: 1; min-width: 8rem; }
-#browserScreen { display: block; width: 100%; flex: 1; min-height: 0; background: white; touch-action: none; }
-#browserTyping { display: none; }
-@media (pointer: coarse) { #browserTyping { display: block; } }
+#desktopNav { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
+#desktopViewport { flex:1; min-height:0; overflow:auto; display:flex; background:#101215; }
+#desktopScreen { margin:auto; flex:none; touch-action:none; cursor: none; object-fit:fill; }
+#hostDesktop:fullscreen { background:var(--bg); }
+#desktopNav select { width:auto; max-width:11rem; }
+#desktopTyping { display: none; }
+@media (pointer: coarse) { #desktopTyping { display: block; } }
 
 /* Session overview and project navigation */
 #app:not(.overview-open) #projectLinks,
@@ -2073,7 +2075,7 @@ button svg {
   min-height: 0;
 }
 
-#workspace > :is(#shell, #hostPanel, #hostBrowser) {
+#workspace > :is(#shell, #hostPanel, #hostDesktop) {
   display: flex;
   flex-basis: 0;
   min-width: min(320px, 100%);
@@ -2110,10 +2112,9 @@ button svg {
 
 .viewDivider:is(:hover, :focus-visible, :active) { background: var(--accent); }
 
-#hostBrowser, #hostPanel, #shellScreens > div { flex-direction: column; }
-#hostBrowser:has(#browserEnd[hidden]) #browserScreen { background: var(--bg); }
-#browserNav { padding: 6px; }
-#browserStatus:not(:empty) { padding: 6px 10px; }
+#hostDesktop, #hostPanel, #shellScreens > div { flex-direction: column; }
+#desktopNav { padding: 6px; }
+#desktopStatus:not(:empty) { padding: 6px 10px; }
 #shellTabs { overflow-x: auto; scrollbar-width: thin; }
 #shellTabs input { width: 140px; }
 #shellBar button { height: 36px; }

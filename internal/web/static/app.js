@@ -2076,7 +2076,7 @@ $("newSessionForm").addEventListener("submit", async (event) => {
 
 $("exitFullscreen").addEventListener("click", exitFullscreen);
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !event.target.closest("#terminal, #shellScreens, #browserScreen") && !$("newSessionDialog").open && isFullscreen()) exitFullscreen();
+  if (event.key === "Escape" && !event.target.closest("#terminal, #shellScreens, #desktopScreen") && !$("newSessionDialog").open && isFullscreen()) exitFullscreen();
 });
 
 // ---------- action dialogs ----------

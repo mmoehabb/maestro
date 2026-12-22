@@ -121,7 +121,9 @@ maestro service stop                   # agents save their history first
 - **Terminal** starts a shell in the home directory of the account running
   Maestro, with that account’s permissions. Select **Open in terminal** in a
   task’s header to start a new shell in its worktree or existing project
-  directory. Restarting that tab returns to the same task’s directory.
+  directory. Use the terminal icon beside a project in the sidebar to open a
+  shell at the project root. Restarting either tab opens a shell in the same
+  directory.
   Use **+** for another shell in the home directory,
   double-click its name to rename it, drag to reorder, or use **×** to close it.
   Background shells keep running. Reloading or closing the web page, losing the

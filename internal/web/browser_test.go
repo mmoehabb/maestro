@@ -15,6 +15,7 @@ import (
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 
+	"github.com/mmoehabb/maestro/internal/store"
 	"github.com/mmoehabb/maestro/internal/testutil"
 )
 
@@ -27,6 +28,13 @@ func TestBrowserControls(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	root := filepath.Join(t.TempDir(), "example project")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.store.EnsureProject(t.Context(), store.Project{Root: root, NoWorktree: true}); err != nil {
+		t.Fatal(err)
+	}
 	ts := httptest.NewServer(s.Handler())
 	defer ts.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -85,6 +93,9 @@ func TestBrowserControls(t *testing.T) {
 		chromedp.Click(`[aria-label="Terminal layout"]`),
 		chromedp.Click("#viewMenu button:first-child"),
 		chromedp.Poll(`viewMenu.hidden && shell.offsetWidth > 0 && hostPanel.offsetWidth > 0`, nil),
+		chromedp.Evaluate(`if (menuBtn.offsetWidth) menuBtn.click()`, nil),
+		chromedp.Click(`#projectLinks [aria-label="Open example project in terminal"]`),
+		chromedp.Poll(`projectList.value === "" && [...shellTabs.querySelectorAll('[data-state="ready"] [role="tab"]')].some(tab => tab.textContent === "example project" && tab.getAttribute("aria-selected") === "true")`, nil),
 	}
 	for i, action := range actions {
 		if err := chromedp.Run(tab, action); err != nil {
@@ -139,6 +150,7 @@ func TestBrowserRemoveProjectWithMissingDirectory(t *testing.T) {
 		chromedp.Click("#removeCancel"),
 		selectProject(healthy),
 		chromedp.WaitVisible("#projectView"),
+		chromedp.Poll(`!projectLinks.querySelector(".icon-btn")`, nil),
 		chromedp.Focus("#boardNewSession"),
 		input.DispatchKeyEvent(input.KeyDown).WithKey(":").WithCode("Semicolon"),
 		chromedp.WaitVisible("#commandQuery"),

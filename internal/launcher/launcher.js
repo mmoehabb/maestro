@@ -4,12 +4,40 @@ const submit = form.querySelector("button");
 const error = form.querySelector(".error");
 const get = id => document.getElementById(id);
 
+let manualHost = fields.host.value;
+let saved = fields.auto.checked;
+
+async function post(path, data) {
+  const response = await fetch(path, {method: "POST", body: data});
+  if (!response.ok) throw new Error(await response.text());
+  return response;
+}
+
+fields.auto.addEventListener("change", async () => {
+  if (fields.auto.checked || !saved) return;
+  form.inert = submit.disabled = true;
+  try {
+    await post("/disable", new URLSearchParams({token: fields.token.value}));
+    saved = fields.terminal.checked = fields.desktop.checked = false;
+    update();
+  } catch (err) {
+    fields.auto.checked = true;
+    update();
+    error.textContent = err.message;
+  } finally {
+    form.inert = submit.disabled = false;
+  }
+});
+
 function update() {
   const hosting = fields.mode.value === "host";
   fields.url.disabled = hosting;
   get("host").hidden = !hosting;
   get("connect").hidden = hosting;
   fields.port.disabled = !hosting;
+  if (!fields.host.disabled) manualHost = fields.host.value;
+  fields.host.disabled = fields.auto.checked;
+  fields.host.value = fields.auto.checked ? "auto" : manualHost;
   const remote = fields.host.value !== "127.0.0.1";
   get("network").hidden = !remote;
   get("auth").textContent = remote || fields.terminal.checked || fields.desktop.checked
@@ -31,8 +59,12 @@ form.addEventListener("submit", async event => {
   submit.textContent = hosting ? "Starting…" : "Connecting…";
   error.textContent = "";
   try {
-    const response = await fetch("/launch", {method: "POST", body: data});
-    if (!response.ok) throw new Error(await response.text());
+    if (hosting && fields.auto.checked) {
+      submit.textContent = "Connecting to Tailscale…";
+      await post("/tailscale", data);
+      submit.textContent = "Starting Maestro…";
+    }
+    const response = await post("/launch", data);
     const result = await response.json();
     const open = () => location.replace(result.URL);
     if (!result.Warning && !result.AuthRequired) {
@@ -71,3 +103,5 @@ form.addEventListener("submit", async event => {
     error.textContent = err.message;
   }
 });
+
+if (form.dataset.startup === "true") form.requestSubmit();

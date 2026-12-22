@@ -12,7 +12,7 @@
 <body>
 <main>
   <h1 class="brand"><img src="/assets/favicon.svg" width="36" height="36" alt="">Maestro</h1>
-  <form method="post" action="/launch" autocomplete="off">
+  <form data-startup="{{.Startup}}" method="post" action="/launch" autocomplete="off">
     <input type="hidden" name="token" value="{{.Token}}">
     <fieldset aria-label="Connection mode">
       <label><input type="radio" name="mode" value="connect" {{if ne .Mode "host"}}checked{{end}}>
@@ -27,17 +27,19 @@
       <p>Connect to a trusted Maestro server. Use HTTPS or a secure tunnel for remote connections.</p>
     </section>
     <section id="host" hidden>
+      <label class="option"><input type="checkbox" name="auto" {{if .AutoHost}}checked{{end}}><span>Auto-host on startup<small>Start Tailscale and share Maestro on every app launch. Remember the port and access choices when the server starts. Uncheck to disable immediately.</small></span></label>
       <div class="bind">
         <label>Listen on<select name="host">
           <option value="127.0.0.1">This computer only</option>
           {{range .Addresses}}<option {{if eq . $.Host}}selected{{end}}>{{.}}</option>{{end}}
           <option value="0.0.0.0" {{if eq .Host "0.0.0.0"}}selected{{end}}>All interfaces (0.0.0.0)</option>
+          <option value="auto" hidden>Tailscale (automatic)</option>
         </select></label>
         <label>Port<input type="number" name="port" min="1" max="65535" required value="{{.Port}}"></label>
       </div>
       <p id="network" hidden>Remote clients can connect. HTTP is unencrypted. Use a trusted VPN or TLS proxy.</p>
-      <label class="option"><input type="checkbox" name="terminal"><span>Terminal<small>Allow shell access as your user.</small></span></label>
-      <label class="option"><input type="checkbox" name="desktop" {{if not .X11}}disabled{{end}}><span>Share desktop<small>{{if .X11}}Allow full control of your X11 session.{{else}}Requires a Linux X11 session.{{end}}</small></span></label>
+      <label class="option"><input type="checkbox" name="terminal" {{if .AutoTerminal}}checked{{end}}><span>Terminal<small>Allow shell access as your user.</small></span></label>
+      <label class="option"><input type="checkbox" name="desktop" {{if .AutoDesktop}}checked{{end}} {{if not .X11}}disabled{{end}}><span>Share desktop<small>{{if .X11}}Allow full control of your X11 session.{{else}}Requires a Linux X11 session.{{end}}</small></span></label>
       <p id="auth"></p>
     </section>
     <p role="alert" class="error"></p>

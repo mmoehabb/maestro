@@ -16,7 +16,6 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -32,36 +31,38 @@ var files embed.FS
 var page = template.Must(template.ParseFS(files, "index.html"))
 
 type settings struct {
-	Mode, URL, Host, Port string
+	Mode, URL, Host, Port               string
+	AutoHost, AutoTerminal, AutoDesktop bool
 }
 
 type Launcher struct {
-	paths  config.Paths
-	mux    *http.ServeMux
-	mu     sync.Mutex
-	prefs  settings
-	token  string
-	cancel context.CancelFunc
-	done   chan error
-	shared bool
+	paths    config.Paths
+	mux      *http.ServeMux
+	mu       sync.Mutex
+	prefs    settings
+	token    string
+	cancel   context.CancelFunc
+	done     chan error
+	shared   bool
+	startup  bool
+	pending  context.CancelFunc
+	resolved string
+	run      commandRunner
 }
 
 func New(paths config.Paths) *Launcher {
 	l := &Launcher{paths: paths, mux: http.NewServeMux(), token: rand.Text()}
-	body, err := os.ReadFile(l.settingsFile())
-	if err != nil || json.Unmarshal(body, &l.prefs) != nil || web.ValidatePort(l.prefs.Port) != nil {
-		l.prefs = settings{Mode: "connect", URL: "http://127.0.0.1:3484", Host: "127.0.0.1", Port: "3484"}
-	}
+	l.prefs = l.loadSettings()
+	l.startup = l.prefs.AutoHost
+	l.run = runTailscale
+	l.mux.HandleFunc("POST /tailscale", l.tailscale)
+	l.mux.HandleFunc("POST /disable", l.disable)
 	l.mux.HandleFunc("GET /{$}", l.index)
 	l.mux.HandleFunc("POST /launch", l.launch)
 	l.mux.Handle("GET /launcher.css", http.FileServerFS(files))
 	l.mux.Handle("GET /launcher.js", http.FileServerFS(files))
 	l.mux.Handle("GET /assets/", web.Assets())
 	return l
-}
-
-func (l *Launcher) settingsFile() string {
-	return filepath.Join(l.paths.DataDir, "desktop.json")
 }
 
 func (l *Launcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -74,13 +75,22 @@ func (l *Launcher) index(w http.ResponseWriter, _ *http.Request) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	x11 := runtime.GOOS == "linux" && os.Getenv("XDG_SESSION_TYPE") != "wayland" && os.Getenv("DISPLAY") != ""
+	startup := l.startup
+	l.startup = false
+	prefs := l.prefs
+	if startup {
+		prefs.Mode = "host"
+	}
 	_ = page.Execute(w, struct {
 		settings
-		Token     string
-		Addresses []string
-		X11       bool
-	}{l.prefs, l.token, addresses(), x11})
+		Token        string
+		Addresses    []string
+		X11, Startup bool
+	}{prefs, l.token, addresses(), hasX11(), startup})
+}
+
+func hasX11() bool {
+	return runtime.GOOS == "linux" && os.Getenv("XDG_SESSION_TYPE") != "wayland" && os.Getenv("DISPLAY") != ""
 }
 
 // addresses lists usable LAN and VPN addresses for binding and sharing.
@@ -115,12 +125,14 @@ func (l *Launcher) launch(w http.ResponseWriter, r *http.Request) {
 	defer l.mu.Unlock()
 	// Only the local form receives a capability. Revoke it before navigating
 	// away so remote content and browser history cannot start a second host.
-	if l.token == "" || r.PostForm.Get("token") != l.token {
+	if l.pending != nil || l.token == "" || r.PostFormValue("token") != l.token {
 		http.Error(w, "Return to the launcher and try again.", http.StatusForbidden)
 		return
 	}
 	p := l.prefs
-	p.Mode = r.PostForm.Get("mode")
+	p.Mode = r.PostFormValue("mode")
+	auto := r.PostFormValue("auto") == "on"
+	terminal, desktop := r.PostFormValue("terminal") == "on", r.PostFormValue("desktop") == "on"
 	var dest destination
 	var err error
 	switch p.Mode {
@@ -128,8 +140,20 @@ func (l *Launcher) launch(w http.ResponseWriter, r *http.Request) {
 		dest.URL, err = connect(r.Context(), strings.TrimSpace(r.PostForm.Get("url")))
 		p.URL = dest.URL
 	case "host":
-		p.Host, p.Port = r.PostForm.Get("host"), r.PostForm.Get("port")
-		dest, err = l.host(p, r.PostForm.Get("terminal") == "on", r.PostForm.Get("desktop") == "on")
+		p.Host, p.Port = r.PostFormValue("host"), r.PostFormValue("port")
+		if auto {
+			if l.resolved == "" {
+				http.Error(w, "Connect to Tailscale first.", http.StatusBadRequest)
+				return
+			}
+			p.Host = l.resolved
+			l.resolved = ""
+			desktop = hasX11() && desktop
+		}
+		dest, err = l.host(p, terminal, desktop)
+		if auto && p.AutoDesktop && !hasX11() {
+			dest.Warning = "Desktop sharing skipped because X11 is unavailable."
+		}
 	default:
 		err = errors.New("choose Connect or Host")
 	}
@@ -138,10 +162,23 @@ func (l *Launcher) launch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l.token = ""
-	l.prefs = p
-	body, _ := json.Marshal(p)
-	if os.MkdirAll(l.paths.DataDir, 0o700) != nil || os.WriteFile(l.settingsFile(), body, 0o600) != nil {
-		dest.Warning = "Could not save launcher settings."
+	if !l.updateSettings(func(current *settings) {
+		current.Mode = p.Mode
+		if p.Mode == "connect" {
+			current.URL = p.URL
+			return
+		}
+		current.Port = p.Port
+		if !auto {
+			current.Host = p.Host
+			return
+		}
+		current.AutoHost, current.AutoTerminal = true, terminal
+		if hasX11() {
+			current.AutoDesktop = desktop
+		}
+	}) {
+		dest.Warning += " Could not save launcher settings."
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(dest)
@@ -216,6 +253,12 @@ func (l *Launcher) Shared() bool {
 func (l *Launcher) Reset() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.startup = false
+	if l.pending != nil {
+		l.pending()
+		l.pending = nil
+	}
+	l.resolved = ""
 	l.token = rand.Text()
 	if l.cancel == nil {
 		return nil

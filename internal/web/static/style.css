@@ -1142,6 +1142,10 @@ summary {
   flex: 1;
 }
 
+.session .session-pr-status {
+  flex-shrink: 0;
+}
+
 .session :is(span, small),
 #worktree>span:first-child {
   white-space: nowrap;
@@ -1854,7 +1858,7 @@ button svg {
 
 #overview .overview-row {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) 1fr 1.2fr 1fr 64px;
+  grid-template-columns: minmax(0, 3fr) 1fr 1.2fr minmax(100px, 1fr) 64px;
   align-items: center;
   text-align: left;
   width: 100%;
@@ -1881,6 +1885,18 @@ button svg {
   font-size: 14px;
   font-weight: 600;
   color: var(--text);
+}
+
+.overview-row .overview-git {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.overview-git .session-pr-status {
+  display: inline-flex;
+  flex-shrink: 0;
 }
 
 .overview-row small {

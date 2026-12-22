@@ -15,8 +15,81 @@ import (
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 
+	"github.com/mmoehabb/maestro/internal/store"
 	"github.com/mmoehabb/maestro/internal/testutil"
 )
+
+func TestBrowserSessionCIStatus(t *testing.T) {
+	if os.Getenv("MAESTRO_TEST_CHROMIUM") == "" {
+		t.Skip("set MAESTRO_TEST_CHROMIUM to exercise session CI badges")
+	}
+	t.Setenv("MAESTRO_TEST_HELPER", "1")
+	configureFakeAgentRace(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	s, err := New(ctx, writeFakeAgentConfig(t, t.TempDir()), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	projectID, taskID := setupTask(t, ts.URL, testutil.Repo(t))
+	tasks, err := s.projectTasks(ctx, projectID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := findTaskByID(tasks, taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task.PRNumber, task.PRState, task.Lifecycle = 45, "open", "pr_open"
+	save := func(task store.Task) {
+		t.Helper()
+		if err := s.store.SaveWorkflow(ctx, task, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	task.CIState = "pending"
+	save(task)
+
+	alloc, release := chromedp.NewExecAllocator(ctx, chromedp.Headless, chromedp.Flag("no-sandbox", false))
+	defer release()
+	tab, closeTab := chromedp.NewContext(alloc)
+	defer closeTab()
+	run := func(actions ...chromedp.Action) {
+		t.Helper()
+		if err := chromedp.Run(tab, actions...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	badge := func(container, label string) chromedp.Action {
+		return chromedp.Poll(`(document.querySelector(`+strconv.Quote(container+" .session-pr-status")+`)?.textContent.trim() || "") === `+strconv.Quote(label), nil)
+	}
+	run(chromedp.EmulateViewport(390, 844), chromedp.Navigate(ts.URL), badge("#overview", "CI pending"))
+	for _, status := range []struct{ state, label string }{
+		{"pending", "CI pending"}, {"success", "CI passed"}, {"failure", "CI failed"}, {"none", "No checks"}, {"", ""}, {"failure", "CI failed"},
+	} {
+		task.CIState = status.state
+		save(task)
+		run(chromedp.Evaluate(`void loadTasks(true)`, nil), badge("#overview", status.label),
+			chromedp.Click("#boardModeBtn"), badge("#boardLanes", status.label),
+			chromedp.Click("[data-board-session]"), badge("#taskList", status.label),
+			chromedp.Click("#returnBoardBtn"), chromedp.Click("#listModeBtn"))
+	}
+	task.PRState, task.Lifecycle = "closed", "closed"
+	save(task)
+	run(chromedp.Evaluate(`void loadTasks(true)`, nil),
+		chromedp.Poll(`document.querySelector("#overview details [data-overview]")?.textContent.includes("closed")`, nil),
+		badge("#overview", ""), chromedp.Click("#boardModeBtn"),
+		chromedp.Poll(`document.querySelector('[data-lane="completed"] .board-card')?.textContent.includes("closed")`, nil),
+		badge("#boardLanes", ""), chromedp.Click("[data-board-session]"),
+		chromedp.Poll(`document.querySelector("#completed [data-session]")?.textContent.includes("closed")`, nil),
+		badge("#completed", ""))
+	task.Lifecycle = "archived"
+	save(task)
+	run(chromedp.Evaluate(`void loadTasks(true)`, nil), badge("#completed", "Closed"))
+}
 
 func TestBrowserControls(t *testing.T) {
 	if os.Getenv("MAESTRO_TEST_CHROMIUM") == "" {

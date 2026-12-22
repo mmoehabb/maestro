@@ -33,8 +33,7 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 3px s
 .site-header { min-height: 108px; display: flex; align-items: center; justify-content: space-between; gap: 2rem; border-bottom: 1px solid var(--line); }
 .wordmark { min-height: 44px; display: inline-flex; align-items: center; font-size: 2rem; font-weight: 700; letter-spacing: -.08em; text-decoration: none; line-height: 1; }
 .wordmark-period { color: var(--accent); }
-.brand-mark { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 37px; height: 37px; margin-right: 12px; background: var(--accent); color: var(--paper); font-family: var(--serif); font-style: italic; font-size: 32px; letter-spacing: -.12em; padding-right: 6px; }
-.brand-mark span { position: absolute; font-size: 20px; right: 3px; top: 1px; }
+.brand-mark { width: 37px; height: 37px; margin-right: 12px; }
 nav { display: flex; gap: 2.1rem; align-items: center; font-size: .88rem; }
 nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 nav a:hover, .text-link:hover, footer a:hover { color: var(--accent); }
@@ -266,7 +265,7 @@ code, kbd { font-family: var(--mono); }
 }
 @media (max-width: 720px) {
   .wrap { width: calc(100% - 40px); }.site-header { min-height: 85px; gap: 15px; }.wordmark { font-size: 1.75rem; }
-  .brand-mark { width: 30px; height: 32px; font-size: 28px; margin-right: 8px; }
+  .brand-mark { width: 30px; height: 30px; margin-right: 8px; }
   nav { gap: 14px; }.nav-github { padding-left: 14px; gap: 7px; }
   .opening-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "hero" "ensemble" "providers" "demo" "art"; }.hero { padding-block: 50px 35px; }.hero .eyebrow { max-width: none; }
   h1 { font-size: clamp(3.5rem, 12vw, 5.5rem); }.hero-description { max-width: 470px; font-size: 1rem; }

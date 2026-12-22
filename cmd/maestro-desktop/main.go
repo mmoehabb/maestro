@@ -14,6 +14,7 @@ import (
 	"github.com/mmoehabb/maestro/internal/config"
 	"github.com/mmoehabb/maestro/internal/git"
 	"github.com/mmoehabb/maestro/internal/launcher"
+	"github.com/mmoehabb/maestro/internal/web"
 )
 
 func main() {
@@ -22,6 +23,7 @@ func main() {
 	}
 
 	screen := launcher.New(config.DefaultPaths())
+	icon := web.AppIcon()
 	stop := func() {
 		if err := screen.Reset(); err != nil {
 			log.Printf("stop Maestro server: %v", err)
@@ -49,6 +51,7 @@ func main() {
 	}
 	app = application.New(application.Options{
 		Name:       "Maestro",
+		Icon:       icon,
 		Assets:     application.AssetOptions{Handler: screen},
 		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		ShouldQuit: shouldQuit,
@@ -76,6 +79,7 @@ func main() {
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "Maestro", Width: 1200, Height: 800, MinWidth: 420, MinHeight: 480,
 		UseApplicationMenu: true,
+		Linux:              application.LinuxWindow{Icon: icon},
 	})
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		if !shouldQuit() {

@@ -12,9 +12,7 @@ build:
 
 DESKTOP_TAGS := desktop,production
 DESKTOP_LDFLAGS := $(LDFLAGS)
-ifeq ($(shell go env GOOS),linux)
-DESKTOP_TAGS := $(DESKTOP_TAGS),gtk3
-else ifeq ($(shell go env GOOS),windows)
+ifeq ($(shell go env GOOS),windows)
 DESKTOP_LDFLAGS += -H windowsgui
 endif
 

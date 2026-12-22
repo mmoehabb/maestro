@@ -1,4 +1,4 @@
-// Package launcher serves the private startup screen inside the Wails webview.
+// Package launcher serves the private startup screen inside the desktop app.
 // Its routes are never registered with the Maestro web server.
 package launcher
 
@@ -104,26 +104,32 @@ type destination struct {
 }
 
 func (l *Launcher) launch(w http.ResponseWriter, r *http.Request) {
+	// Window close and return-to-launcher callbacks need the mutex even if
+	// a client stalls halfway through sending the form.
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid launcher form", http.StatusBadRequest)
+		return
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	// Only the local form receives a capability. Revoke it before navigating
 	// away so remote content and browser history cannot start a second host.
-	if l.token == "" || r.PostFormValue("token") != l.token {
+	if l.token == "" || r.PostForm.Get("token") != l.token {
 		http.Error(w, "Return to the launcher and try again.", http.StatusForbidden)
 		return
 	}
 	p := l.prefs
-	p.Mode = r.PostFormValue("mode")
+	p.Mode = r.PostForm.Get("mode")
 	var dest destination
 	var err error
 	switch p.Mode {
 	case "connect":
-		dest.URL, err = connect(r.Context(), strings.TrimSpace(r.PostFormValue("url")))
+		dest.URL, err = connect(r.Context(), strings.TrimSpace(r.PostForm.Get("url")))
 		p.URL = dest.URL
 	case "host":
-		p.Host, p.Port = r.PostFormValue("host"), r.PostFormValue("port")
-		dest, err = l.host(p, r.PostFormValue("terminal") == "on", r.PostFormValue("desktop") == "on")
+		p.Host, p.Port = r.PostForm.Get("host"), r.PostForm.Get("port")
+		dest, err = l.host(p, r.PostForm.Get("terminal") == "on", r.PostForm.Get("desktop") == "on")
 	default:
 		err = errors.New("choose Connect or Host")
 	}

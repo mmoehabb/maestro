@@ -16,6 +16,7 @@ Requires Go 1.26+ (see `go.mod`). Optional: [golangci-lint](https://golangci-lin
 
 ```bash
 make build      # bin/maestro and bin/maestrod
+make desktop    # optional Wails desktop application
 make test       # go test -race ./...
 make lint       # run the pinned Go-compatible golangci-lint
 make snapshot   # local cross-platform release build into dist/
@@ -51,6 +52,40 @@ maestro doctor        # executable paths, versions, keyboard probe and prefix
 ```
 
 `new` provisions a task without opening the TUI, so it also works in scripts. `maestro` and `maestro open` launch all unarchived task tabs. Creating a task inside the TUI immediately launches its agent. A failed agent launch stays visible with retry instructions. Closing the TUI or pressing `prefix q` detaches while agents continue running. `maestro daemon stop` stops agents, saves their final history, and shuts down the project daemon.
+
+## Desktop app
+
+Maestro Desktop opens the same web app in a [Wails v3](https://github.com/wailsapp/wails)
+window. Build from the repository root with Go 1.26+ and Make. On Linux, install
+a C compiler, pkg-config, GTK 3 and WebKitGTK 4.1 development packages
+(`libgtk-3-dev libwebkit2gtk-4.1-dev` on Ubuntu, `gtk3-devel webkit2gtk4.1-devel`
+on Fedora). On macOS, install Xcode Command Line Tools. Windows needs the
+WebView2 Runtime.
+
+```bash
+make desktop
+./bin/maestro-desktop    # bin/maestro-desktop.exe on Windows
+```
+
+- **Connect** opens a trusted Maestro server by its base URL, such as
+  `https://maestro.example.com` or `http://127.0.0.1:3484`. Sign in when
+  prompted. Projects, agents and shells run on that server.
+- **Host** runs the server inside the app using your usual Maestro data and
+  configuration. It starts on this computer only at `127.0.0.1:3484` by default.
+  Choose a network address to share with other clients, then give them the
+  displayed URL. Choose another port if one is already in use.
+- Remote access, Terminal and X11 desktop sharing require sign-in, including
+  on the host. Copy the generated password before opening the workspace.
+  If `MAESTRO_WEB_PASSWORD` is set, use that password instead. The server
+  uses plain HTTP. Use a trusted VPN, a TLS proxy or an SSH tunnel to a
+  loopback server. See [Web app](#web-app) for host access and WebRTC requirements.
+- **Connection → Return to launcher** switches servers. Returning or quitting
+  stops a server started by this window, with confirmation for shared hosts.
+  Connected servers keep running. For background hosting, use `maestro service start`.
+
+The launcher remembers the last mode, server URL, listening address and port
+in `desktop.json` in the Maestro data directory. Terminal and desktop sharing
+start unchecked each time. The launcher never saves passwords.
 
 ## Web app
 

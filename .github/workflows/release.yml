@@ -23,3 +23,66 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  desktop:
+    name: Build desktop (${{ matrix.os }}/${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: linux, arch: amd64, runner: ubuntu-24.04 }
+          - { os: linux, arch: arm64, runner: ubuntu-24.04-arm }
+          - { os: darwin, arch: amd64, runner: macos-15-intel }
+          - { os: darwin, arch: arm64, runner: macos-15 }
+          - { os: windows, arch: amd64, runner: windows-2022 }
+          - { os: windows, arch: arm64, runner: windows-2022 }
+    env:
+      GOOS: ${{ matrix.os }}
+      GOARCH: ${{ matrix.arch }}
+      CGO_ENABLED: ${{ matrix.os == 'windows' && '0' || '1' }}
+      VERSION: ${{ github.ref_name }}
+      ARCHIVE: maestro-desktop_${{ github.ref_name }}_${{ matrix.os }}_${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install desktop build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+      - run: make desktop
+      - name: Package desktop
+        shell: bash
+        run: |
+          mkdir -p desktop-dist
+          if [[ "$GOOS" == windows ]]; then
+            powershell -NoProfile -Command 'Compress-Archive -Path bin/maestro-desktop.exe, README.md, LICENSE -DestinationPath "desktop-dist/$env:ARCHIVE.zip"'
+          else
+            tar -czf "desktop-dist/$ARCHIVE.tar.gz" -C bin maestro-desktop -C .. README.md LICENSE
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARCHIVE }}
+          path: desktop-dist/*
+          if-no-files-found: error
+
+  publish-desktop:
+    needs: [desktop, goreleaser]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: maestro-desktop_*
+          path: desktop-dist
+          merge-multiple: true
+      - name: Upload desktop archives to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ github.ref_name }}
+        run: gh release upload "$VERSION" desktop-dist/*

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Maestro</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/launcher.css">
+  <script defer src="/launcher.js"></script>
+</head>
+<body>
+<main>
+  <h1 class="brand"><img src="/assets/favicon.svg" width="36" height="36" alt="">Maestro</h1>
+  <form method="post" action="/launch" autocomplete="off">
+    <input type="hidden" name="token" value="{{.Token}}">
+    <fieldset aria-label="Connection mode">
+      <label><input type="radio" name="mode" value="connect" {{if ne .Mode "host"}}checked{{end}}>
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6M7 11l-2 2a4.25 4.25 0 0 0 6 6l2-2m-2-10 2-2a4.25 4.25 0 0 1 6 6l-2 2"/></svg>Connect</span>
+      </label>
+      <label><input type="radio" name="mode" value="host" {{if eq .Mode "host"}}checked{{end}}>
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M6 7.5h2m-2 9h2"/></svg>Host</span>
+      </label>
+    </fieldset>
+    <section id="connect">
+      <label>Server URL<input type="url" name="url" required spellcheck="false" value="{{.URL}}"></label>
+      <p>Connect to a trusted Maestro server. Use HTTPS or a secure tunnel for remote connections.</p>
+    </section>
+    <section id="host" hidden>
+      <div class="bind">
+        <label>Listen on<select name="host">
+          <option value="127.0.0.1">This computer only</option>
+          {{range .Addresses}}<option {{if eq . $.Host}}selected{{end}}>{{.}}</option>{{end}}
+          <option value="0.0.0.0" {{if eq .Host "0.0.0.0"}}selected{{end}}>All interfaces (0.0.0.0)</option>
+        </select></label>
+        <label>Port<input type="number" name="port" min="1" max="65535" required value="{{.Port}}"></label>
+      </div>
+      <p id="network" hidden>Remote clients can connect. HTTP is unencrypted. Use a trusted VPN or TLS proxy.</p>
+      <label class="option"><input type="checkbox" name="terminal"><span>Terminal<small>Allow shell access as your user.</small></span></label>
+      <label class="option"><input type="checkbox" name="desktop" {{if not .X11}}disabled{{end}}><span>Share desktop<small>{{if .X11}}Allow full control of your X11 session.{{else}}Requires a Linux X11 session.{{end}}</small></span></label>
+      <p id="auth"></p>
+    </section>
+    <p role="alert" class="error"></p>
+    <button class="primary" type="submit">Connect</button>
+  </form>
+  <section id="ready" hidden>
+    <h2>Server running</h2>
+    <div id="addresses"></div>
+    <div id="credentials" hidden>
+      <label>Sign-in password<input readonly spellcheck="false"></label>
+      <p>Copy this password before continuing. It will only appear once.</p>
+    </div>
+    <p id="inherited" hidden>Sign in with the password set in MAESTRO_WEB_PASSWORD.</p>
+    <p id="warning" role="alert"></p>
+    <button class="primary">Open Maestro</button>
+  </section>
+</main>
+</body>
+</html>

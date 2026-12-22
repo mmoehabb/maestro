@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"io/fs"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -133,10 +132,7 @@ func (s *Server) Close() {
 
 func (s *Server) routes() {
 	mux := http.NewServeMux()
-	assets, err := fs.Sub(staticFS, "static")
-	if err == nil {
-		mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(assets)))
-	}
+	mux.Handle("GET /assets/", Assets())
 	mux.HandleFunc("GET /{$}", s.page)
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/session", s.sessionInfo)

@@ -4,10 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"os/signal"
-	"strconv"
 	"syscall"
 
 	"github.com/spf13/cobra"
@@ -46,61 +44,19 @@ func newServeCmd() *cobra.Command {
 }
 
 func runServe(ctx context.Context, out io.Writer, host, port string, paths config.Paths, terminalEnabled, desktopEnabled bool) error {
-	if err := validatePort(port); err != nil {
-		return err
-	}
 	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	required := terminalEnabled || desktopEnabled || !web.IsLoopbackHost(host)
-	inherited := os.Getenv(webPasswordEnv)
-	password := inherited
-	if !required {
-		password = ""
-	} else if password == "" {
-		var err error
-		if password, err = web.GeneratePassword(); err != nil {
-			return err
-		}
-	}
-	server, err := web.New(ctx, paths, web.Options{
-		Auth: web.AuthOptions{Required: required, Password: password}, TerminalEnabled: terminalEnabled, DesktopEnabled: desktopEnabled,
-	})
+	server, password, err := web.Listen(ctx, paths, host, port, terminalEnabled, desktopEnabled)
 	if err != nil {
 		return err
 	}
-	defer server.Close()
 	if cwd, err := os.Getwd(); err == nil {
 		_, _ = server.AddDirectory(ctx, cwd) // best effort; the UI can add any project
 	}
-	listener, err := net.Listen("tcp", net.JoinHostPort(host, port))
-	if err != nil {
-		return err
-	}
-	defer listener.Close()
-	fmt.Fprintf(out, "Maestro web app: %s\n", displayURL(host, port))
-	if required && !inheritedSet(inherited) {
+	fmt.Fprintf(out, "Maestro web app: %s\n", server.URL)
+	if password != "" {
 		fmt.Fprintf(out, "Password: %s\n", password)
 		fmt.Fprintln(out, "This password is printed once; store it now. Sign-in is required for this server.")
 	}
-	return server.Serve(ctx, listener)
-}
-
-func inheritedSet(value string) bool { return value != "" }
-
-func validatePort(port string) error {
-	value, err := strconv.Atoi(port)
-	if err != nil || value < 1 || value > 65535 {
-		return fmt.Errorf("invalid port %q", port)
-	}
-	return nil
-}
-
-// displayURL renders a clickable URL, mapping unspecified bind addresses to
-// the loopback address they expose locally.
-func displayURL(host, port string) string {
-	switch host {
-	case "", "0.0.0.0", "::":
-		host = "127.0.0.1"
-	}
-	return "http://" + net.JoinHostPort(host, port)
+	return server.Serve(ctx)
 }

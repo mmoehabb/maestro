@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -114,14 +113,14 @@ func readState(dataDir string) (serviceState, bool) {
 var serviceExecutable = os.Executable
 
 func runServiceStart(ctx context.Context, out io.Writer, host, port string, paths config.Paths, terminalEnabled, desktopEnabled bool) error {
-	if err := validatePort(port); err != nil {
+	if err := web.ValidatePort(port); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(paths.DataDir, 0o700); err != nil {
 		return err
 	}
 	if state, ok := readState(paths.DataDir); ok {
-		return fmt.Errorf("the web service is already running (pid %d) at %s", state.PID, displayURL(state.Host, state.Port))
+		return fmt.Errorf("the web service is already running (pid %d) at %s", state.PID, web.DisplayURL(state.Host, state.Port))
 	}
 	password := ""
 	if terminalEnabled || desktopEnabled || !web.IsLoopbackHost(host) {
@@ -170,7 +169,7 @@ func runServiceStart(ctx context.Context, out io.Writer, host, port string, path
 		_ = os.Remove(statePath(paths.DataDir))
 		return fmt.Errorf("web service did not become ready; inspect %s: %w", logPath(paths.DataDir), err)
 	}
-	fmt.Fprintf(out, "Maestro web app: %s\n", displayURL(host, port))
+	fmt.Fprintf(out, "Maestro web app: %s\n", web.DisplayURL(host, port))
 	if password != "" {
 		fmt.Fprintf(out, "Password: %s\n", password)
 		fmt.Fprintln(out, "This password is printed once; store it now. Sign-in is required for this server.")
@@ -218,18 +217,12 @@ func runServiceStatus(out io.Writer, paths config.Paths) error {
 		fmt.Fprintf(out, "the web service (pid %d) is not responding\n", state.PID)
 		return nil
 	}
-	fmt.Fprintf(out, "the web service is running (pid %d) at %s\n", state.PID, displayURL(state.Host, state.Port))
+	fmt.Fprintf(out, "the web service is running (pid %d) at %s\n", state.PID, web.DisplayURL(state.Host, state.Port))
 	return nil
 }
 
-// probeBase returns the health endpoint base for the bound host; unspecified
-// addresses are reachable on the loopback interface.
 func probeBase(host, port string) string {
-	switch host {
-	case "", "0.0.0.0", "::":
-		host = "127.0.0.1"
-	}
-	return "http://" + net.JoinHostPort(host, port)
+	return web.DisplayURL(host, port)
 }
 
 func probeWeb(ctx context.Context, base string, timeout time.Duration) error {

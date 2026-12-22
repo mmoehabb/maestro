@@ -1,0 +1,32 @@
+body { display: flex; height: auto; min-height: 100%; padding: 24px; }
+main { width: min(100%, 420px); margin: auto; }
+h1.brand { background: none; padding: 0; gap: 12px; margin: 0 0 28px; font-size: 26px; letter-spacing: -.7px; }
+h2 { font-size: 18px; margin: 0 0 16px; }
+fieldset {
+  display: flex; gap: 4px; margin: 0 0 24px; padding: 4px;
+  border: 1px solid var(--border-soft); border-radius: var(--radius);
+  background: var(--panel);
+}
+fieldset label { position: relative; flex: 1; }
+fieldset input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+fieldset span {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 8px; color: var(--muted); border-radius: var(--radius-sm);
+}
+fieldset :checked + span { background: var(--panel-3); color: var(--text); }
+fieldset :checked + span svg { stroke: var(--accent-2); }
+fieldset :focus-visible + span, input[type=checkbox]:focus-visible { outline: 2px solid var(--accent-2); }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+label { display: block; min-width: 0; font-weight: 500; }
+section input, select { margin-top: 6px; min-height: 40px; font-weight: 400; }
+.bind { display: grid; grid-template-columns: minmax(0,1fr) 96px; gap: 12px; }
+.option { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0; cursor: pointer; }
+input[type=checkbox] { width: 16px; height: 16px; min-height: 0; margin: 3px 0 0; accent-color: var(--brand); }
+:disabled + span { color: var(--muted); }
+p, small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
+p { margin: 10px 0 0; overflow-wrap: anywhere; }
+p:empty, [hidden] { display: none; }
+#network, #warning { color: var(--accent-2); }
+button.primary { width: 100%; margin-top: 22px; min-height: 40px; }
+#ready label { margin-top: 16px; }
+input[readonly] { cursor: text; user-select: all; }

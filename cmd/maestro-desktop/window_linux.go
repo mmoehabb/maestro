@@ -58,7 +58,8 @@ func privateLauncher(screen http.Handler, addr, path string) http.Handler {
 			r.URL.Path = "/"
 			r.URL.RawPath = ""
 		case r.Method == http.MethodGet && (r.URL.Path == "/launcher.js" || r.URL.Path == "/launcher.css" || strings.HasPrefix(r.URL.Path, "/assets/")):
-		case r.Method == http.MethodPost && r.URL.Path == "/launch" && r.Header.Get("Origin") == "http://"+addr:
+		case r.Method == http.MethodPost && r.Header.Get("Origin") == "http://"+addr &&
+			(r.URL.Path == "/launch" || r.URL.Path == "/tailscale" || r.URL.Path == "/disable"):
 		default:
 			http.NotFound(w, r)
 			return

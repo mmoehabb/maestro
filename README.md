@@ -101,11 +101,25 @@ access settings, then select **Start server**. After a successful start, Maestro
 remembers these choices. Terminal and desktop sharing default to off. Desktop
 sharing is skipped outside Linux X11.
 
-Each time you open the app, Maestro runs `tailscale up`, then binds to the
-IPv4 address from `tailscale ip -4` and displays the server URL and sign-in
-details. Install the Tailscale CLI on the app's PATH and complete sign-in
-first. If startup fails, check both commands in a terminal as the same user,
-then retry with **Start server** or uncheck the option to host manually.
+Install the Tailscale CLI on the app's PATH and complete sign-in first.
+On Linux, Maestro checks `tailscale status --json` and reuses a running
+connection. Otherwise it runs `tailscale up`. If Linux denies permission,
+Maestro requests desktop authorization through Polkit for
+`/usr/bin/tailscale up` only. Maestro continues running as your user.
+If the prompt is unavailable, run `sudo tailscale up` in a terminal and
+retry with **Start server**.
+
+For unattended reconnection on Linux, an administrator can optionally
+designate your account as the [Tailscale operator](https://tailscale.com/docs/reference/tailscale-cli).
+Run `sudo tailscale set --operator="$(id -un)"` from your regular account.
+This grants that account ongoing control of the local Tailscale daemon
+and replaces any existing operator. Disabling auto-host leaves this grant
+in place.
+
+On macOS and Windows, Maestro runs `tailscale up` on each auto-host launch.
+On all platforms it binds to the IPv4 address from `tailscale ip -4` and
+displays the server URL and sign-in details. If startup fails, retry with
+**Start server** or uncheck the option to host manually.
 
 Use **Connection → Return to launcher** to change settings. Unchecking
 **Auto-host on startup** disables it immediately. Quitting Maestro leaves

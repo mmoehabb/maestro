@@ -152,3 +152,33 @@ func TestLauncherHost(t *testing.T) {
 		})
 	}
 }
+
+type checkingBody struct {
+	*strings.Reader
+	check func()
+}
+
+func (b checkingBody) Read(p []byte) (int, error) {
+	b.check()
+	return b.Reader.Read(p)
+}
+
+func TestLaunchReadsBodyBeforeLocking(t *testing.T) {
+	l := newLauncher(t)
+	read := false
+	body := checkingBody{strings.NewReader("token=invalid"), func() {
+		read = true
+		if !l.mu.TryLock() {
+			t.Error("request body read blocks native window callbacks")
+			return
+		}
+		l.mu.Unlock()
+	}}
+	req := httptest.NewRequest(http.MethodPost, "/launch", body)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	l.ServeHTTP(w, req)
+	if !read || w.Code != http.StatusForbidden {
+		t.Fatalf("read=%v status=%d", read, w.Code)
+	}
+}

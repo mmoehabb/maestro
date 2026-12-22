@@ -16,7 +16,7 @@ Requires Go 1.26+ (see `go.mod`). Optional: [golangci-lint](https://golangci-lin
 
 ```bash
 make build      # bin/maestro and bin/maestrod
-make desktop    # optional Wails desktop application
+make desktop    # optional desktop application
 make test       # go test -race ./...
 make lint       # run the pinned Go-compatible golangci-lint
 make snapshot   # local cross-platform release build into dist/
@@ -55,12 +55,20 @@ maestro doctor        # executable paths, versions, keyboard probe and prefix
 
 ## Desktop app
 
-Maestro Desktop opens the same web app in a [Wails v3](https://github.com/wailsapp/wails)
-window. Build from the repository root with Go 1.26+ and Make. On Linux, install
-a C compiler, pkg-config, GTK 3 and WebKitGTK 4.1 development packages
-(`libgtk-3-dev libwebkit2gtk-4.1-dev` on Ubuntu, `gtk3-devel webkit2gtk4.1-devel`
-on Fedora). On macOS, install Xcode Command Line Tools. Windows needs the
-WebView2 Runtime.
+Maestro Desktop opens the web app in a native window. Build from the repository
+root with Go 1.26+ and Make.
+
+- Linux needs Qt 6 WebEngine with **Chromium 108 or newer** for WebRTC
+  and responsive pane layouts. Ubuntu 24.04's stock Qt 6.4 packages can
+  build the app, but running it requires a newer Qt WebEngine runtime.
+  The app checks the Chromium version at startup. To build, install a
+  C++17 compiler, pkg-config and Qt development packages (`qt6-base-dev` and
+  `qt6-webengine-dev` on Ubuntu, `qt6-qtbase-devel` and `qt6-qtwebengine-devel`
+  on Fedora). Prebuilt binaries need the Qt 6 WebEngine Widgets runtime
+  (`libqt6webenginewidgets6` on Ubuntu or `qt6-qtwebengine` on Fedora).
+  The launcher listens on a private, random loopback port while the app runs.
+- macOS and Windows use [Wails v3](https://github.com/wailsapp/wails).
+  Install Xcode Command Line Tools on macOS or the WebView2 Runtime on Windows.
 
 ```bash
 make desktop
@@ -79,8 +87,8 @@ make desktop
   If `MAESTRO_WEB_PASSWORD` is set, use that password instead. The server
   uses plain HTTP. Use a trusted VPN, a TLS proxy or an SSH tunnel to a
   loopback server. See [Web app](#web-app) for host access and WebRTC requirements.
-- **Connection → Return to launcher** switches servers. Returning or quitting
-  stops a server started by this window, with confirmation for shared hosts.
+- **Ctrl+Shift+L** (**Cmd+Shift+L** on macOS) returns to the launcher.
+  Returning or quitting stops a server started by this window, with confirmation for shared hosts.
   Connected servers keep running. For background hosting, use `maestro service start`.
 
 The launcher remembers the last mode, server URL, listening address and port

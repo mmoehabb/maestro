@@ -92,8 +92,24 @@ make desktop
   Connected servers keep running. For background hosting, use `maestro service start`.
 
 The launcher remembers the last mode, server URL, listening address and port
-in `desktop.json` in the Maestro data directory. Terminal and desktop sharing
-start unchecked each time. The launcher never saves passwords.
+in `desktop.json` in the Maestro data directory. The launcher never saves passwords.
+
+### Auto-host over Tailscale
+
+Under **Host**, check **Auto-host on startup**, choose a port and optional
+access settings, then select **Start server**. After a successful start, Maestro
+remembers these choices. Terminal and desktop sharing default to off. Desktop
+sharing is skipped outside Linux X11.
+
+Each time you open the app, Maestro runs `tailscale up`, then binds to the
+IPv4 address from `tailscale ip -4` and displays the server URL and sign-in
+details. Install the Tailscale CLI on the app's PATH and complete sign-in
+first. If startup fails, check both commands in a terminal as the same user,
+then retry with **Start server** or uncheck the option to host manually.
+
+Use **Connection → Return to launcher** to change settings. Unchecking
+**Auto-host on startup** disables it immediately. Quitting Maestro leaves
+Tailscale connected. This option does not launch the app at OS sign-in.
 
 ## Web app
 

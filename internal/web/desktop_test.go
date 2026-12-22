@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net"
 	"testing"
 	"time"
@@ -10,24 +11,38 @@ import (
 )
 
 func TestDesktopVideo(t *testing.T) {
-	// Like the web server, reserve a TCP port and reuse its UDP counterpart
-	// for successive captures within one controller session.
-	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
+	// Windows can reserve a UDP port independently of TCP. Keep rejected
+	// TCP listeners open so the OS picks a different port on each attempt.
+	var lastErr error
+	for range 16 {
+		listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = listener.Close() })
+		addr := listener.Addr().(*net.TCPAddr)
+		if err := checkDesktopCapture(t, addr); err != nil {
+			var op *net.OpError
+			if !errors.As(err, &op) || op.Op != "listen" || op.Net != "udp" {
+				t.Fatal(err)
+			}
+			lastErr = err
+			continue
+		}
+		// A second capture must reuse the same port after cleanup.
+		if err := checkDesktopCapture(t, addr); err != nil {
+			t.Fatal(err)
+		}
+		return
 	}
-	defer listener.Close()
-	addr := listener.Addr().(*net.TCPAddr)
-	for range 2 {
-		checkDesktopCapture(t, addr)
-	}
+	t.Fatalf("could not find a shared TCP/UDP loopback port: %v", lastErr)
 }
 
-func checkDesktopCapture(t *testing.T, addr *net.TCPAddr) {
+func checkDesktopCapture(t *testing.T, addr *net.TCPAddr) error {
 	t.Helper()
 	server, track, cleanup, err := desktopPeer(addr)
 	if err != nil {
-		t.Fatal(err)
+		return err
 	}
 	defer cleanup()
 	var engine webrtc.SettingEngine
@@ -77,7 +92,7 @@ func checkDesktopCapture(t *testing.T, addr *net.TCPAddr) {
 				t.Fatal(err)
 			}
 		case <-got:
-			return
+			return nil
 		case <-timeout:
 			t.Fatal("missing video packet")
 		}

@@ -1778,7 +1778,7 @@ button svg {
 /* Session overview and project navigation */
 #app:not(.overview-open) #projectLinks,
 .overview-open :is(#sideSearch, #taskList, #completed),
-.overview-open:has(.project-link:first-child[aria-current="true"]) .side-head {
+.overview-open:has(.project-link[data-project=""][aria-current="true"]) .side-head {
   display: none;
 }
 
@@ -1797,7 +1797,13 @@ button svg {
   padding: 0 10px;
 }
 
+.project-row {
+  display: flex;
+  align-items: center;
+}
+
 .project-link {
+  min-width: 0;
   display: block;
   width: 100%;
   text-align: left;

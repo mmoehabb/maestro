@@ -47,7 +47,7 @@ func terminalDimensions(cols, rows int) bool {
 }
 
 func (s *Server) terminalDirectory(r *http.Request) (string, error) {
-	if r.PathValue("task") == "" {
+	if r.PathValue("id") == "" {
 		home, err := os.UserHomeDir()
 		if err != nil || !filepath.IsAbs(home) {
 			return "", errors.New("cannot find the server account's home directory")
@@ -55,13 +55,23 @@ func (s *Server) terminalDirectory(r *http.Request) (string, error) {
 		return home, nil
 	}
 	projectID, validProject := pathID(r, "id")
-	taskID, validTask := pathID(r, "task")
-	if !validProject || !validTask {
-		return "", errors.New("invalid project or task ID")
+	if !validProject {
+		return "", errors.New("invalid project ID")
 	}
 	ctx := r.Context()
-	if _, err := s.projectRow(ctx, projectID); err != nil {
+	project, err := s.projectRow(ctx, projectID)
+	if err != nil {
 		return "", err
+	}
+	if r.PathValue("task") == "" {
+		if !availableTerminalDirectory(project.Root) {
+			return "", errors.New("project directory is unavailable")
+		}
+		return project.Root, nil
+	}
+	taskID, validTask := pathID(r, "task")
+	if !validTask {
+		return "", errors.New("invalid task ID")
 	}
 	tasks, err := s.store.Tasks(ctx, projectID, true)
 	if err != nil {
@@ -71,11 +81,18 @@ func (s *Server) terminalDirectory(r *http.Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	info, err := os.Stat(task.Worktree)
-	if !filepath.IsAbs(task.Worktree) || err != nil || !info.IsDir() {
+	if !availableTerminalDirectory(task.Worktree) {
 		return "", errors.New("task directory is unavailable")
 	}
 	return task.Worktree, nil
+}
+
+func availableTerminalDirectory(dir string) bool {
+	if !filepath.IsAbs(dir) {
+		return false
+	}
+	info, err := os.Stat(dir)
+	return err == nil && info.IsDir()
 }
 
 func shellCommand(dir string) *exec.Cmd {

@@ -154,12 +154,24 @@ function renderProjects() {
     select.append(el("option", {value: project.id, title: project.root}, project.root));
   }
   select.value = filter;
-  $("projectLinks").replaceChildren(...[{id: "", root: "All projects"}, ...state.projects].map(p =>
-    el("button", { class: "project-link", title: p.root, "data-project": p.id, onclick: () => {
-      select.value = p.id;
+  const terminalEnabled = workspace.enabledViews().includes("hostPanel");
+  $("projectLinks").replaceChildren(...[{id: "", root: "All projects"}, ...state.projects].map(project => {
+    const name = baseName(project.root);
+    const link = el("button", { class: "project-link", title: project.root, "data-project": project.id, onclick: () => {
+      select.value = project.id;
       closeDrawer();
       select.dispatchEvent(new Event("change"));
-    } }, baseName(p.root))));
+    } }, name);
+    const label = "Open " + name + " in terminal";
+    const terminal = project.id && terminalEnabled ? el("button", {
+      class: "icon-btn", type: "button", title: label, "aria-label": label,
+      onclick: () => {
+        closeDrawer();
+        workspace.openTerminal({path: "/api/projects/" + project.id + "/terminal/stream", title: name});
+      },
+    }, svgIcon(terminalPath)) : null;
+    return el("div", {class: "project-row"}, link, terminal);
+  }));
   $("newSessionBtn").disabled = !state.projects.length;
   $("sessionsLevel").classList.toggle("hidden", !state.projects.length);
   $("projectHeading").hidden = !state.project;
@@ -312,7 +324,7 @@ function renderOverview(matches, filtered) {
 function renderTasks() {
   const query = $("search").value.toLowerCase().trim();
   const filter = $("projectList").value;
-  for (const link of $("projectLinks").children) link.setAttribute("aria-current", String(link.dataset.project === filter));
+  for (const link of $("projectLinks").querySelectorAll(".project-link")) link.setAttribute("aria-current", String(link.dataset.project === filter));
   let matches = [];
   for (const project of state.projects) {
     if (filter && String(project.id) !== filter) continue;

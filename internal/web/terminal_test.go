@@ -73,7 +73,7 @@ func TestHostTerminalAccess(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(s.Close)
-			for _, path := range []string{"/api/desktop/stream", hostStreamPath, "/api/projects/1/tasks/1/terminal/stream?cols=80&rows=24"} {
+			for _, path := range []string{"/api/desktop/stream", hostStreamPath, "/api/projects/1/terminal/stream?cols=80&rows=24", "/api/projects/1/tasks/1/terminal/stream?cols=80&rows=24"} {
 				r := httptest.NewRequest(http.MethodGet, path, nil)
 				r.Host, r.RemoteAddr = tc.host, "127.0.0.1:1234"
 				if tc.origin != "" {
@@ -188,11 +188,17 @@ func TestHostTerminalShell(t *testing.T) {
 	}
 
 	ctx := t.Context()
+	connect("/api/projects/0/terminal/stream?cols=80&rows=24", "error")
+	connect("/api/projects/999/terminal/stream?cols=80&rows=24", "error")
 	var previous int64
 	for _, direct := range []bool{false, true} {
 		project, err := s.store.EnsureProject(ctx, store.Project{Root: t.TempDir(), NoWorktree: direct})
 		if err != nil {
 			t.Fatal(err)
+		}
+		projectPath := fmt.Sprintf("/api/projects/%d/terminal/stream?cols=500&rows=24", project.ID)
+		if got := runToExit(connect(projectPath, "ready"), command); !strings.Contains(got, project.Root) {
+			t.Fatalf("expected project root %q in %q", project.Root, got)
 		}
 		dir := project.Root
 		if !direct {
@@ -221,6 +227,15 @@ func TestHostTerminalShell(t *testing.T) {
 				t.Fatal(err)
 			}
 			connect(path(task.ID), "error")
+			if err := os.Remove(project.Root); err != nil {
+				t.Fatal(err)
+			}
+			connect(projectPath, "error")
+		} else {
+			if err := s.store.HideProject(ctx, project.ID); err != nil {
+				t.Fatal(err)
+			}
+			connect(projectPath, "error")
 		}
 	}
 

@@ -267,6 +267,24 @@ function prBadges(task) {
   return badges;
 }
 
+function sessionPRStatus(project, task, shownLifecycle) {
+  if (project.no_worktree || !task.pr_number) return null;
+  const prState = task.pr_state || ({ pr_open: "open", closed: "closed", merged: "merged" })[task.lifecycle];
+  const status = {
+    closed: ["Closed", "bad"],
+    merged: ["Merged", "ok"],
+  };
+  const checks = {
+    pending: ["CI pending", "warn"],
+    success: ["CI passed", "ok"],
+    failure: ["CI failed", "bad"],
+    none: ["No checks", ""],
+  };
+  if (prState === shownLifecycle) return null;
+  const result = prState === "open" ? checks[task.ci_state] : status[prState];
+  return Array.isArray(result) ? el("span", { class: "badge session-pr-status " + result[1] }, result[0]) : null;
+}
+
 function age(timestamp) {
   const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
   if (minutes < 1) return "now";
@@ -305,7 +323,9 @@ function renderOverview(matches, filtered) {
       el("span", {}, el("strong", {}, task.title), el("small", {}, baseName(project.root), task.branch ? " / " + task.branch : "")),
       el("span", {}, task.agent),
       finished ? lifecycleBadge(task) : activityLabel(project, task),
-      el("span", {}, project.no_worktree ? "—" : task.pr_number ? "PR #" + task.pr_number : (task.lifecycle || "new").replaceAll("_", " ")),
+      el("span", { class: "overview-git" },
+        project.no_worktree ? "—" : task.pr_number ? "PR #" + task.pr_number : (task.lifecycle || "new").replaceAll("_", " "),
+        sessionPRStatus(project, task, finished ? task.lifecycle : null)),
       el("time", { title: new Date(task.updated_at).toLocaleString() }, age(task.updated_at)));
     (finished ? completed : active).push(row);
   }
@@ -363,7 +383,7 @@ function renderTasks() {
       onclick: () => openSession(project, task),
     },
       el("small", {title: project.root}, el("b", {title: task.agent}, task.agent?.[0]?.toUpperCase()),
-        el("span", {}, baseName(project.root)), age(task.updated_at)),
+        el("span", {}, baseName(project.root)), sessionPRStatus(project, task, completed ? task.lifecycle : null), age(task.updated_at)),
       el("span", {title: task.title}, task.title),
       el("small", {}, el("span", {title: task.branch}, task.branch), completed ? lifecycleBadge(task) : activityLabel(project, task)));
     (completed ? done : active).append(row);
@@ -496,7 +516,8 @@ function renderBoardCard(project, task, showProject, showLifecycle) {
     task.pr_number || showLifecycle
       ? el("span", { class: "board-card-badges" },
         showLifecycle ? lifecycleBadge(task) : null,
-        task.pr_number ? el("span", { class: "badge" }, "PR #" + task.pr_number) : null)
+        task.pr_number ? el("span", { class: "badge" }, "PR #" + task.pr_number) : null,
+        sessionPRStatus(project, task, showLifecycle ? task.lifecycle : null))
       : null,
     !["merged", "closed", "archived"].includes(task.lifecycle) ? activityLabel(project, task) : null,
     el("span", { class: "board-card-footer" },

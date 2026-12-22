@@ -197,6 +197,9 @@ maestro service stop                   # agents save their history first
   of that project. Checking activity does not start agents or claim a daemon
   lease. Open a session to connect, then use **Return to sessions** or
   **Return to board** to go back to the filtered view.
+- The session switcher, List, and Board show CI as pending, passed, failed,
+  or no checks when the provider reports a result. Closed and merged pull
+  requests show their PR state in place of the CI result.
 - Select **New session** and choose a project in the dialog. The current
   project filter sets the default. Choose a local or
   remote-tracking branch for the worktree, or select **Custom ref…** to

@@ -113,3 +113,41 @@ func TestCredentialProcessStopsOnContextCancellation(t *testing.T) {
 		t.Fatal("credential subprocess remained stuck after cancellation")
 	}
 }
+
+func TestStalledPushStopsOnCancellation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell subprocess")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\ntouch \"$MARKER\"\nsleep 30\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MARKER", filepath.Join(dir, "started"))
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	ctx = WithCredentialPrompt(ctx, func(context.Context, string) (string, error) { return "", ErrCredentialCanceled })
+	done := make(chan error, 1)
+	go func() { _, err := run(ctx, dir, "push", "origin", "HEAD"); done <- err }()
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "started")); err == nil {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("push exited early: %v", err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("canceled push succeeded")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("push still running")
+	}
+}

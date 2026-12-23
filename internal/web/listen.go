@@ -14,6 +14,7 @@ import (
 type Host struct {
 	*Server
 	listener net.Listener
+	local    net.Listener
 	URL      string
 	Remote   bool
 }
@@ -76,6 +77,25 @@ func Listen(ctx context.Context, paths config.Paths, host, port string, terminal
 	return &Host{Server: server, listener: listener, URL: DisplayURL(host, port), Remote: remote}, generated, nil
 }
 
+// DesktopURL lets the native window use loopback while sharing over a specific
+// network interface. Both listeners serve the same authenticated application.
+func (h *Host) DesktopURL() (string, error) {
+	if !h.Remote || h.listener.Addr().(*net.TCPAddr).IP.IsUnspecified() {
+		return h.URL, nil
+	}
+	local, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		_ = h.listener.Close()
+		h.Close()
+		return "", err
+	}
+	h.local = local
+	return "http://" + local.Addr().String(), nil
+}
+
 func (h *Host) Serve(ctx context.Context) error {
+	if h.local != nil {
+		return h.serve(ctx, h.listener, h.local)
+	}
 	return h.Server.Serve(ctx, h.listener)
 }

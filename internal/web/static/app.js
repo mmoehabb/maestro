@@ -77,8 +77,8 @@ async function api(path, options) {
   return body;
 }
 
-function post(path, payload) {
-  return api(path, { method: "POST", body: payload === undefined ? "{}" : JSON.stringify(payload) });
+function post(path, payload, signal) {
+  return api(path, { method: "POST", signal, body: payload === undefined ? "{}" : JSON.stringify(payload) });
 }
 
 function show(id) {
@@ -94,6 +94,8 @@ function showLogin() {
   workspace.reset();
   $("removeDialog").close();
   $("newSessionDialog").close();
+  gitAuth.cancel();
+  prSubmission?.abort();
   $("prDialog").close();
   $("prForm").onsubmit = null;
   $("prForm").reset();
@@ -170,7 +172,12 @@ function renderProjects() {
         workspace.openTerminal({path: "/api/projects/" + project.id + "/terminal/stream", title: name});
       },
     }, svgIcon(terminalPath)) : null;
-    return el("div", {class: "project-row"}, link, terminal);
+    const authLabel = "Git authentication for " + name;
+    const authButton = project.id && !project.no_worktree ? el("button", {
+      class:"icon-btn", type:"button", title:authLabel, "aria-label":authLabel,
+      onclick: () => gitAuth.open(project),
+    }, svgIcon("M14 4a5 5 0 1 1-1 8L5 20H2v-3l8-8a5 5 0 0 1 4-5M16 8h.01")) : null;
+    return el("div", {class: "project-row"}, link, authButton, terminal);
   }));
   $("newSessionBtn").disabled = !state.projects.length;
   $("sessionsLevel").classList.toggle("hidden", !state.projects.length);
@@ -664,7 +671,8 @@ function workflowButton(label, action, extra, confirmMsg) {
       if (confirmMsg && !window.confirm(confirmMsg)) return;
       try {
         const projectID = state.project.id;
-        const updated = await post(taskPath() + "/workflow", Object.assign({ action }, extra || {}));
+        const updated = action === "push" ? await gitAuth.run(taskPath(), {action})
+          : await post(taskPath() + "/workflow", Object.assign({ action }, extra || {}));
         updateOpenTask(projectID, updated);
         toast(label + " complete", "ok");
         await loadTasks();
@@ -740,6 +748,7 @@ function renderActions() {
     }
   }
   const startGroup = () => menu.lastElementChild.classList.add("group-start");
+  if (gitEnabled) menu.append(menuItem("Git authentication…", "", () => gitAuth.open(state.project)));
   menu.append(menuItem("Switch agent…", task.agent, openSwitchDialog));
   if (menu.children.length > 1) startGroup();
   menu.append(menuItem("Restart fresh", "new session", () => restartFresh()));
@@ -1337,6 +1346,8 @@ function setDialogBusy(id, busy, label) {
   if (label) button.textContent = label;
 }
 
+let prSubmission = null;
+
 async function openPRDialog() {
   const path = taskPath();
   const dialog = $("prDialog");
@@ -1359,24 +1370,37 @@ async function openPRDialog() {
       event.preventDefault();
       if ($("prSubmit").disabled) return;
       showError("prError", "");
+      const controller = new AbortController();
+      prSubmission = controller;
+      const slow = setTimeout(() => {
+        $("prStatus").textContent = "Still waiting for Git or the repository host. You can cancel and keep your draft.";
+      }, 10000);
+      const timeout = setTimeout(() => controller.abort("timeout"), 120000);
       setDialogBusy("prSubmit", true, "Creating…");
-      $("prCancel").disabled = true;
+      $("prTitle").readOnly = $("prBody").readOnly = true;
       try {
-        const updated = await post(path + "/workflow", {
+        const updated = await gitAuth.run(path, {
           action: "pr", base: draft.base, title: $("prTitle").value.trim(),
           body: $("prBody").value, body_set: true, expected_head: draft.head_sha,
-        });
-        if (draftSelection !== selection) return;
+        }, controller.signal);
+        if (draftSelection !== selection || path !== taskPath()) return;
         dialog.close();
-        if (taskPath() !== path) return;
         state.task = updated;
         toast("PR #" + updated.pr_number + " ready", "ok");
-        await loadTasks();
         renderStatusRow();
+        void loadTasks();
       } catch (err) {
-        if (draftSelection === selection) showError("prError", err.message);
+        if (draftSelection !== selection) return;
+        const reason = controller.signal.reason === "timeout" ? "timed out" : "canceled";
+        showError("prError", controller.signal.aborted
+          ? "Submission " + reason + ". A push or PR may have completed. Check the branch before retrying."
+          : err.message);
       } finally {
-        $("prCancel").disabled = false;
+        clearTimeout(slow);
+        clearTimeout(timeout);
+        prSubmission = null;
+        $("prStatus").textContent = "";
+        $("prTitle").readOnly = $("prBody").readOnly = false;
         setDialogBusy("prSubmit", false, "Push and create PR");
       }
     };
@@ -2120,9 +2144,15 @@ $("switchConfirm").addEventListener("click", confirmSwitch);
 $("switchAgent").addEventListener("change", updateSwitchHint);
 $("switchMode").addEventListener("change", updateSwitchHint);
 
-$("prCancel").addEventListener("click", () => $("prDialog").close());
+$("prCancel").addEventListener("click", () => {
+  if (prSubmission) prSubmission.abort();
+  else $("prDialog").close();
+});
 $("prDialog").addEventListener("cancel", (event) => {
-  if ($("prSubmit").disabled) event.preventDefault();
+  if (prSubmission) {
+    event.preventDefault();
+    prSubmission.abort();
+  }
 });
 $("notesClose").addEventListener("click", () => $("notesDialog").close());
 $("notesCancel").addEventListener("click", () => $("notesDialog").close());

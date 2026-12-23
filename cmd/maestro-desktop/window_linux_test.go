@@ -26,6 +26,13 @@ func TestPrivateLauncher(t *testing.T) {
 		{"POST", origin + "/launch", "http://other.test", 404},
 		{"POST", origin + "/launch", "", 404},
 		{"POST", origin + "/launch", origin, 403}, // still requires the launch token
+		{"POST", origin + "/tailscale", "http://other.test", 404},
+		{"POST", origin + "/tailscale", "", 404},
+		{"POST", origin + "/tailscale", origin, 403},
+		{"POST", origin + "/disable", "http://other.test", 404},
+		{"POST", origin + "/disable", "", 404},
+		{"POST", origin + "/disable", origin, 403},
+		{"POST", origin + "/unknown", origin, 404},
 	} {
 		req := httptest.NewRequest(tc.method, tc.url, nil)
 		req.Header.Set("Origin", tc.origin)

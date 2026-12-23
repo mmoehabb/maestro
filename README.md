@@ -101,11 +101,25 @@ access settings, then select **Start server**. After a successful start, Maestro
 remembers these choices. Terminal and desktop sharing default to off. Desktop
 sharing is skipped outside Linux X11.
 
-Each time you open the app, Maestro runs `tailscale up`, then binds to the
-IPv4 address from `tailscale ip -4` and displays the server URL and sign-in
-details. Install the Tailscale CLI on the app's PATH and complete sign-in
-first. If startup fails, check both commands in a terminal as the same user,
-then retry with **Start server** or uncheck the option to host manually.
+Install the Tailscale CLI on the app's PATH and complete sign-in first.
+On Linux, Maestro checks `tailscale status --json` and reuses a running
+connection. Otherwise it runs `tailscale up`. If Linux denies permission,
+Maestro requests desktop authorization through Polkit for
+`/usr/bin/tailscale up` only. Maestro continues running as your user.
+If the prompt is unavailable, run `sudo tailscale up` in a terminal and
+retry with **Start server**.
+
+For unattended reconnection on Linux, an administrator can optionally
+designate your account as the [Tailscale operator](https://tailscale.com/docs/reference/tailscale-cli).
+Run `sudo tailscale set --operator="$(id -un)"` from your regular account.
+This grants that account ongoing control of the local Tailscale daemon
+and replaces any existing operator. Disabling auto-host leaves this grant
+in place.
+
+On macOS and Windows, Maestro runs `tailscale up` on each auto-host launch.
+On all platforms it binds to the IPv4 address from `tailscale ip -4` and
+displays the server URL and sign-in details. If startup fails, retry with
+**Start server** or uncheck the option to host manually.
 
 Use **Connection → Return to launcher** to change settings. Unchecking
 **Auto-host on startup** disables it immediately. Quitting Maestro leaves
@@ -435,7 +449,20 @@ Git pushes use Git's credentials separately. For HTTPS remotes, use
 `gh auth setup-git` if Git still prompts for credentials; SSH remotes require
 a working SSH key.
 
-Inside Maestro, Git and SSH credential requests appear in a masked input.
+In the desktop or web app, open **Git authentication** from the project's
+key icon or a session's actions menu. For SSH remotes, choose an existing
+private key from the host's `~/.ssh` directory or use the default SSH
+configuration and agent. **Test connection** checks read access to
+`origin`. **Save** remembers the filename for this project's web and
+desktop pushes and pull requests.
+
+Git prompts appear in the initiating tab over localhost or HTTPS (including
+a TLS proxy on the host). Remote HTTP clients can use credentials already
+available on the host. When sharing over Tailscale, the hosting desktop
+window connects locally. Maestro does not save passphrases or copy keys.
+Canceling a prompt stops the operation and keeps the PR draft available.
+
+In the TUI, Git and SSH credential requests appear in a masked input.
 Press Enter to submit or Esc (also Ctrl+C) to cancel the operation and close
 the prompt. Passphrases retain spaces and symbols. Background cleanup never
 opens a credential prompt; retry it manually if authentication is required.

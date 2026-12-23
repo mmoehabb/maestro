@@ -349,3 +349,50 @@ func TestForgeFailureAndProjectLock(t *testing.T) {
 		}
 	}
 }
+
+type delayedCreation struct {
+	*fakeForge
+	started chan struct{}
+}
+
+func (f *delayedCreation) CreatePR(ctx context.Context, repo forge.Repo, in forge.NewPR) (*forge.PR, error) {
+	// The host accepted the request before the response was lost.
+	if _, err := f.fakeForge.CreatePR(ctx, repo, in); err != nil {
+		return nil, err
+	}
+	close(f.started)
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestReviewedPRInterruptedAfterCreation(t *testing.T) {
+	s, f, task := forgeService(t)
+	host := &delayedCreation{f, make(chan struct{})}
+	s.Forge = host
+	opts := core.WorkflowOptions{Title: "Reviewed", BodySet: true, Base: "main", ExpectedHead: strings.TrimSpace(testutil.Git(t, task.Worktree, "rev-parse", "HEAD"))}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { _, err := s.Workflow(ctx, task.Slug, "pr", opts); done <- err }()
+	select {
+	case <-host.started:
+		cancel()
+	case err := <-done:
+		t.Fatalf("never reached host: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if err := <-done; err == nil {
+		t.Fatal("expected interruption")
+	}
+	if f.created.Body != "" || f.created.Title != opts.Title || f.created.HeadSHA != opts.ExpectedHead {
+		t.Fatal(f.created)
+	}
+	if _, err := s.Workflow(t.Context(), task.Slug, "pr", opts); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatal(err)
+	}
+	got, err := s.Workflow(t.Context(), task.Slug, "refresh", core.WorkflowOptions{})
+	if err != nil || got.PRNumber != 7 {
+		t.Fatal(got, err)
+	}
+}

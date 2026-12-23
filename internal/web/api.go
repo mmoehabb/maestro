@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"path/filepath"
+	"time"
 
 	"github.com/mmoehabb/maestro/internal/app"
 	"github.com/mmoehabb/maestro/internal/core"
@@ -421,10 +422,6 @@ func (s *Server) taskPRDraft(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) taskWorkflow(w http.ResponseWriter, r *http.Request) {
-	handle, task, ok := s.taskByID(w, r)
-	if !ok {
-		return
-	}
 	var body struct {
 		Action       string `json:"action"`
 		Title        string `json:"title"`
@@ -438,6 +435,16 @@ func (s *Server) taskWorkflow(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &body) {
 		return
 	}
+	ctx := r.Context()
+	if body.Action == "pr" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+	}
+	handle, task, ok := s.taskByID(w, r.WithContext(ctx))
+	if !ok {
+		return
+	}
 	if body.Action == "pr" && body.ExpectedHead == "" {
 		httpError(w, http.StatusBadRequest, "open Create PR to review the latest draft")
 		return
@@ -448,7 +455,23 @@ func (s *Server) taskWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	switch body.Action {
 	case "push", "pr", "merge", "archive", "reopen", "cleanup":
-		result, err := handle.Workflow(r.Context(), task.Slug, body.Action, opts)
+		if body.Action == "pr" || body.Action == "push" {
+			key, err := s.identity(handle)
+			if err != nil {
+				httpError(w, 500, "Could not load Git settings.")
+				return
+			}
+			opts.SSHIdentity = key
+			// Route Git and SSH through the cancellable askpass process group.
+			ctx = git.WithCredentialPrompt(ctx, func(context.Context, string) (string, error) {
+				return "", fmt.Errorf("authentication required. Open Maestro over HTTPS or localhost to enter them")
+			})
+		}
+		result, err := handle.Workflow(ctx, task.Slug, body.Action, opts)
+		if body.Action == "pr" && ctx.Err() == context.DeadlineExceeded {
+			httpError(w, http.StatusGatewayTimeout, "PR submission timed out. Check the branch for an existing PR before retrying.")
+			return
+		}
 		if err != nil {
 			httpError(w, http.StatusBadRequest, err.Error())
 			return

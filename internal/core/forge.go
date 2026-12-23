@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 var errNoWorktree = fmt.Errorf("operation unavailable in no-worktree mode")
 
 type WorkflowOptions struct {
+	SSHIdentity                     string
 	Title, Body, Base, ExpectedHead string
 	BodySet                         bool
 	Force, StopAgent                bool
@@ -43,15 +45,19 @@ func (r *Runtime) Workflow(ctx context.Context, task store.Task, action string, 
 	if r.Service.NoWorktree && action != "archive" && action != "reopen" {
 		return task, errNoWorktree
 	}
-	done, err := r.operation(task.ID)
-	if err != nil {
-		return task, err
-	}
-	defer done()
 	op, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	stop := context.AfterFunc(r.ctx, cancel)
 	defer stop()
+	started := time.Now()
+	done, err := r.operationContext(op, task.ID)
+	if action == "pr" {
+		logPRStage(task.ID, "lock", started)
+	}
+	if err != nil {
+		return task, err
+	}
+	defer done()
 	task, err = r.Service.Find(op, task.Slug)
 	if err != nil {
 		return task, err
@@ -83,6 +89,14 @@ func (r *Runtime) Workflow(ctx context.Context, task store.Task, action string, 
 	return result, err
 }
 
+func logPRStage(id int64, stage string, start time.Time) {
+	level := slog.LevelDebug
+	if time.Since(start) >= 5*time.Second {
+		level = slog.LevelWarn
+	}
+	slog.Log(context.Background(), level, "PR submission", "task", id, "stage", stage, "elapsed", time.Since(start))
+}
+
 func (s *TaskService) workflow(ctx context.Context, task store.Task, action string, opts WorkflowOptions) (store.Task, error) {
 	switch action {
 	case "archive":
@@ -94,6 +108,13 @@ func (s *TaskService) workflow(ctx context.Context, task store.Task, action stri
 	}
 	if task.Lifecycle == "archived" || task.CleanupPending {
 		return task, fmt.Errorf("task is archived or cleanup is incomplete; reopen or finish cleanup first")
+	}
+	if opts.SSHIdentity != "" && (action == "pr" || action == "push") {
+		var err error
+		ctx, err = git.WithIdentity(ctx, opts.SSHIdentity)
+		if err != nil {
+			return task, err
+		}
 	}
 	if action == "push" || action == "pr" || action == "merge" {
 		if err := s.Repo.ValidateTaskCheckout(ctx, task.Worktree, task.Branch); err != nil {
@@ -123,6 +144,7 @@ func (s *TaskService) workflow(ctx context.Context, task store.Task, action stri
 	if s.Forge == nil {
 		return task, fmt.Errorf("git host provider is unavailable")
 	}
+	started := time.Now()
 	var pr *forge.PR
 	if task.PRNumber != 0 {
 		if reader, ok := s.Forge.(forge.PRReader); ok {
@@ -132,6 +154,9 @@ func (s *TaskService) workflow(ctx context.Context, task store.Task, action stri
 		}
 	} else {
 		pr, err = s.Forge.PRForBranch(ctx, repo, task.Branch)
+	}
+	if action == "pr" {
+		logPRStage(task.ID, "lookup", started)
 	}
 	if err != nil {
 		return task, err
@@ -159,24 +184,36 @@ func (s *TaskService) workflow(ctx context.Context, task store.Task, action stri
 			if err := s.checkpointReady(ctx, task); err != nil {
 				return task, err
 			}
-			in, e := s.PRDescription(ctx, task, opts.Base)
-			if e != nil {
-				return task, e
+			in := forge.NewPR{Title: opts.Title, Body: opts.Body, Base: opts.Base, Head: task.Branch, HeadSHA: opts.ExpectedHead}
+			if opts.ExpectedHead == "" || opts.Base == "" || opts.Title == "" || !opts.BodySet {
+				var e error
+				in, e = s.PRDescription(ctx, task, opts.Base)
+				if e != nil {
+					return task, e
+				}
+				if opts.Title != "" {
+					in.Title = opts.Title
+				}
+				if opts.BodySet || opts.Body != "" {
+					in.Body = opts.Body
+				}
 			}
-			if opts.Title != "" {
-				in.Title = opts.Title
-			}
-			if opts.BodySet || opts.Body != "" {
-				in.Body = opts.Body
-			}
-			if err = git.PushCommit(ctx, task.Worktree, task.Branch, opts.ExpectedHead); err != nil {
+			started = time.Now()
+			err = git.PushCommit(ctx, task.Worktree, task.Branch, opts.ExpectedHead)
+			logPRStage(task.ID, "push", started)
+			if err != nil {
 				return task, err
 			}
 			task.Lifecycle = "pushed"
-			if err = s.Store.SaveWorkflow(ctx, task, "pushed"); err != nil {
+			started = time.Now()
+			err = s.Store.SaveWorkflow(ctx, task, "pushed")
+			logPRStage(task.ID, "save push", started)
+			if err != nil {
 				return task, err
 			}
+			started = time.Now()
 			pr, err = s.Forge.CreatePR(ctx, repo, in)
+			logPRStage(task.ID, "create", started)
 			if err != nil {
 				return task, err
 			}
@@ -221,6 +258,9 @@ func (s *TaskService) workflow(ctx context.Context, task store.Task, action stri
 		if err = s.Store.SaveWorkflow(ctx, task, "pr_opened"); err != nil {
 			return task, err
 		}
+	}
+	if action == "pr" {
+		defer logPRStage(task.ID, "save PR", time.Now())
 	}
 	return s.savePR(ctx, task, pr)
 }

@@ -93,29 +93,38 @@ func (s *Server) AddDirectory(ctx context.Context, dir string) (store.Project, e
 // Serve accepts connections until the context is cancelled or the listener
 // fails, then shuts down gracefully and releases every project.
 func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
+	return s.serve(ctx, listener)
+}
+
+func (s *Server) serve(ctx context.Context, listeners ...net.Listener) error {
 	stop := context.AfterFunc(ctx, s.cancel)
 	defer stop()
 	srv := &http.Server{Handler: s.mux, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
-	served := make(chan error, 1)
-	go func() { served <- srv.Serve(listener) }()
+	served := make(chan error, len(listeners))
+	for _, listener := range listeners {
+		go func() { served <- srv.Serve(listener) }()
+	}
+	remaining := len(listeners)
+	var result error
+	collect := func(err error) {
+		remaining--
+		if !errors.Is(err, http.ErrServerClosed) {
+			result = errors.Join(result, err)
+		}
+	}
 	select {
 	case <-ctx.Done():
 	case err := <-served:
-		if errors.Is(err, http.ErrServerClosed) {
-			err = nil
-		}
-		s.Close()
-		return err
+		collect(err)
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	err := srv.Shutdown(shutdownCtx)
-	serveErr := <-served
-	if errors.Is(serveErr, http.ErrServerClosed) {
-		serveErr = nil
+	result = errors.Join(result, srv.Shutdown(shutdownCtx))
+	for remaining > 0 {
+		collect(<-served)
 	}
 	s.Close()
-	return errors.Join(err, serveErr)
+	return result
 }
 
 // Close releases every open project and the shared store. Safe to call twice.
@@ -163,6 +172,9 @@ func (s *Server) routes() {
 	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/input", s.protect(s.taskInput))
 	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/resize", s.protect(s.taskResize))
 	mux.HandleFunc("GET /api/projects/{id}/tasks/{task}/pr-draft", s.protect(s.taskPRDraft))
+	mux.HandleFunc("POST /api/projects/{id}/git-settings", s.protect(s.gitSettings))
+	mux.HandleFunc("GET /api/projects/{id}/git-auth", s.protect(s.gitOperation))
+	mux.HandleFunc("GET /api/projects/{id}/tasks/{task}/git-auth", s.protect(s.gitOperation))
 	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/workflow", s.protect(s.taskWorkflow))
 	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/notes", s.protect(s.taskNotes))
 	mux.HandleFunc("POST /api/projects/{id}/tasks/{task}/rename", s.protect(s.taskRename))

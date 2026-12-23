@@ -455,10 +455,16 @@ func (s *Server) taskWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	switch body.Action {
 	case "push", "pr", "merge", "archive", "reopen", "cleanup":
-		if body.Action == "pr" {
+		if body.Action == "pr" || body.Action == "push" {
+			key, err := s.identity(handle)
+			if err != nil {
+				httpError(w, 500, "Could not load Git settings.")
+				return
+			}
+			opts.SSHIdentity = key
 			// Route Git and SSH through the cancellable askpass process group.
 			ctx = git.WithCredentialPrompt(ctx, func(context.Context, string) (string, error) {
-				return "", fmt.Errorf("Git needs credentials. Unlock your SSH key or configure a credential helper and retry")
+				return "", fmt.Errorf("authentication required. Open Maestro over HTTPS or localhost to enter them")
 			})
 		}
 		result, err := handle.Workflow(ctx, task.Slug, body.Action, opts)

@@ -250,6 +250,33 @@
     </div>
   </dialog>
 
+  <dialog id="gitSettings" class="modal" aria-labelledby="gitHeading">
+    <h3 id="gitHeading">Git authentication</h3>
+    <p id="gitRemote" class="muted"></p>
+    <div id="gitIdentity">
+      <label class="field">SSH key on the host<select id="gitKey"></select></label>
+      <p class="muted">Choose a key from ~/.ssh for this project. Save to use it for pushes and pull requests.</p>
+    </div>
+    <p id="gitStatus" role="status"></p>
+    <div class="modal-actions">
+      <button id="gitClose" class="ghost">Close</button>
+      <button id="gitTest">Test connection</button>
+      <button id="gitSave" class="primary">Save</button>
+    </div>
+  </dialog>
+  <dialog id="gitPrompt" class="modal" aria-labelledby="gitPromptTitle">
+    <form id="gitAnswer" autocomplete="off">
+      <h3 id="gitPromptTitle">Git authentication</h3>
+      <label class="field"><span id="gitChallenge"></span>
+        <input type="password" id="gitSecret" autocomplete="off" autofocus>
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="gitReject" class="ghost">Cancel</button>
+        <button type="submit" class="primary">Continue</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="prDialog" class="modal wide-modal" aria-labelledby="prHeading">
     <form id="prForm">
       <div class="modal-head">
@@ -345,6 +372,7 @@
 <script src="/assets/desktop.js"></script>
 <script src="/assets/terminals.js"></script>
 <script src="/assets/workspace.js"></script>
+<script src="/assets/git-auth.js"></script>
 <script src="/assets/app.js"></script>
 <script src="/assets/shortcuts.js"></script>
 </body>

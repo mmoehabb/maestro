@@ -449,7 +449,20 @@ Git pushes use Git's credentials separately. For HTTPS remotes, use
 `gh auth setup-git` if Git still prompts for credentials; SSH remotes require
 a working SSH key.
 
-Inside Maestro, Git and SSH credential requests appear in a masked input.
+In the desktop or web app, open **Git authentication** from the project's
+key icon or a session's actions menu. For SSH remotes, choose an existing
+private key from the host's `~/.ssh` directory or use the default SSH
+configuration and agent. **Test connection** checks read access to
+`origin`. **Save** remembers the filename for this project's web and
+desktop pushes and pull requests.
+
+Git prompts appear in the initiating tab over localhost or HTTPS (including
+a TLS proxy on the host). Remote HTTP clients can use credentials already
+available on the host. When sharing over Tailscale, the hosting desktop
+window connects locally. Maestro does not save passphrases or copy keys.
+Canceling a prompt stops the operation and keeps the PR draft available.
+
+In the TUI, Git and SSH credential requests appear in a masked input.
 Press Enter to submit or Esc (also Ctrl+C) to cancel the operation and close
 the prompt. Passphrases retain spaces and symbols. Background cleanup never
 opens a credential prompt; retry it manually if authentication is required.

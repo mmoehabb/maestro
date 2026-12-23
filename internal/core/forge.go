@@ -15,6 +15,7 @@ import (
 var errNoWorktree = fmt.Errorf("operation unavailable in no-worktree mode")
 
 type WorkflowOptions struct {
+	SSHIdentity                     string
 	Title, Body, Base, ExpectedHead string
 	BodySet                         bool
 	Force, StopAgent                bool
@@ -107,6 +108,13 @@ func (s *TaskService) workflow(ctx context.Context, task store.Task, action stri
 	}
 	if task.Lifecycle == "archived" || task.CleanupPending {
 		return task, fmt.Errorf("task is archived or cleanup is incomplete; reopen or finish cleanup first")
+	}
+	if opts.SSHIdentity != "" && (action == "pr" || action == "push") {
+		var err error
+		ctx, err = git.WithIdentity(ctx, opts.SSHIdentity)
+		if err != nil {
+			return task, err
+		}
 	}
 	if action == "push" || action == "pr" || action == "merge" {
 		if err := s.Repo.ValidateTaskCheckout(ctx, task.Worktree, task.Branch); err != nil {

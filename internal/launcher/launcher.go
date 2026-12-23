@@ -225,10 +225,15 @@ func (l *Launcher) host(p settings, terminal, desktop bool) (destination, error)
 		cancel()
 		return destination{}, fmt.Errorf("cannot start server: %w", err)
 	}
+	localURL, err := server.DesktopURL()
+	if err != nil {
+		cancel()
+		return destination{}, fmt.Errorf("cannot open local desktop connection: %w", err)
+	}
 	done := make(chan error, 1)
 	l.cancel, l.done, l.shared = cancel, done, server.Remote
 	go func() { done <- server.Serve(ctx) }()
-	dest := destination{URL: server.URL, Password: password, AuthRequired: server.AuthRequired()}
+	dest := destination{URL: localURL, Password: password, AuthRequired: server.AuthRequired()}
 	if ip.IsUnspecified() {
 		for _, address := range addresses() {
 			if ip.Is4() && net.ParseIP(address).To4() == nil {

@@ -20,7 +20,7 @@ func runTailscale(ctx context.Context, args ...string) ([]byte, error) {
 	return cmd.Output()
 }
 
-const manualUp = "Run sudo tailscale up in a terminal, then retry."
+const manualUp = "Run sudo tailscale up in a terminal, then retry"
 
 func authorize(ctx context.Context, run commandRunner) error {
 	// Never use a PATH lookup or form values for privileged commands.
@@ -30,9 +30,9 @@ func authorize(ctx context.Context, run commandRunner) error {
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 126 {
-		return errors.New("Tailscale authorization canceled")
+		return errors.New("authorization for Tailscale canceled")
 	}
-	return errors.New("Could not start Tailscale with administrator privileges. " + manualUp)
+	return errors.New("could not start Tailscale with administrator privileges. " + manualUp)
 }
 
 func connectTailscale(ctx context.Context, run commandRunner) error {

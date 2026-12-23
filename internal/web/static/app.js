@@ -77,8 +77,8 @@ async function api(path, options) {
   return body;
 }
 
-function post(path, payload) {
-  return api(path, { method: "POST", body: payload === undefined ? "{}" : JSON.stringify(payload) });
+function post(path, payload, signal) {
+  return api(path, { method: "POST", signal, body: payload === undefined ? "{}" : JSON.stringify(payload) });
 }
 
 function show(id) {
@@ -94,6 +94,7 @@ function showLogin() {
   workspace.reset();
   $("removeDialog").close();
   $("newSessionDialog").close();
+  gitAuth.cancel();
   prSubmission?.abort();
   $("prDialog").close();
   $("prForm").onsubmit = null;
@@ -171,7 +172,12 @@ function renderProjects() {
         workspace.openTerminal({path: "/api/projects/" + project.id + "/terminal/stream", title: name});
       },
     }, svgIcon(terminalPath)) : null;
-    return el("div", {class: "project-row"}, link, terminal);
+    const authLabel = "Git authentication for " + name;
+    const authButton = project.id && !project.no_worktree ? el("button", {
+      class:"icon-btn", type:"button", title:authLabel, "aria-label":authLabel,
+      onclick: () => gitAuth.open(project),
+    }, svgIcon("M14 4a5 5 0 1 1-1 8L5 20H2v-3l8-8a5 5 0 0 1 4-5M16 8h.01")) : null;
+    return el("div", {class: "project-row"}, link, authButton, terminal);
   }));
   $("newSessionBtn").disabled = !state.projects.length;
   $("sessionsLevel").classList.toggle("hidden", !state.projects.length);
@@ -665,7 +671,8 @@ function workflowButton(label, action, extra, confirmMsg) {
       if (confirmMsg && !window.confirm(confirmMsg)) return;
       try {
         const projectID = state.project.id;
-        const updated = await post(taskPath() + "/workflow", Object.assign({ action }, extra || {}));
+        const updated = action === "push" ? await gitAuth.run(taskPath(), {action})
+          : await post(taskPath() + "/workflow", Object.assign({ action }, extra || {}));
         updateOpenTask(projectID, updated);
         toast(label + " complete", "ok");
         await loadTasks();
@@ -741,6 +748,7 @@ function renderActions() {
     }
   }
   const startGroup = () => menu.lastElementChild.classList.add("group-start");
+  if (gitEnabled) menu.append(menuItem("Git authentication…", "", () => gitAuth.open(state.project)));
   menu.append(menuItem("Switch agent…", task.agent, openSwitchDialog));
   if (menu.children.length > 1) startGroup();
   menu.append(menuItem("Restart fresh", "new session", () => restartFresh()));
@@ -1371,13 +1379,10 @@ async function openPRDialog() {
       setDialogBusy("prSubmit", true, "Creating…");
       $("prTitle").readOnly = $("prBody").readOnly = true;
       try {
-        const updated = await api(path + "/workflow", {
-          method: "POST", signal: controller.signal,
-          body: JSON.stringify({
-            action: "pr", base: draft.base, title: $("prTitle").value.trim(),
-            body: $("prBody").value, body_set: true, expected_head: draft.head_sha,
-          }),
-        });
+        const updated = await gitAuth.run(path, {
+          action: "pr", base: draft.base, title: $("prTitle").value.trim(),
+          body: $("prBody").value, body_set: true, expected_head: draft.head_sha,
+        }, controller.signal);
         if (draftSelection !== selection || path !== taskPath()) return;
         dialog.close();
         state.task = updated;

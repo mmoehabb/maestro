@@ -116,6 +116,9 @@ func runWithPrompt(ctx context.Context, cmd *exec.Cmd, prompt CredentialPrompt) 
 	cmd.Env = append(os.Environ(), "GIT_ASKPASS="+exe, "SSH_ASKPASS="+exe,
 		"SSH_ASKPASS_REQUIRE=force", "GIT_TERMINAL_PROMPT=0",
 		"MAESTRO_ASKPASS_URL=http://"+listener.Addr().String()+"/", "MAESTRO_ASKPASS_TOKEN="+token)
+	if identity, _ := ctx.Value(identityKey{}).(string); identity != "" {
+		cmd.Env = append(cmd.Env, "MAESTRO_SSH_IDENTITY="+identity, `GIT_SSH_COMMAND=ssh -o IdentitiesOnly=yes -i "$MAESTRO_SSH_IDENTITY"`)
+	}
 	cmd.WaitDelay = time.Second
 	output, err := cmd.CombinedOutput()
 	select {

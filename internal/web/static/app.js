@@ -94,6 +94,7 @@ function showLogin() {
   workspace.reset();
   $("removeDialog").close();
   $("newSessionDialog").close();
+  prSubmission?.abort();
   $("prDialog").close();
   $("prForm").onsubmit = null;
   $("prForm").reset();
@@ -1337,6 +1338,8 @@ function setDialogBusy(id, busy, label) {
   if (label) button.textContent = label;
 }
 
+let prSubmission = null;
+
 async function openPRDialog() {
   const path = taskPath();
   const dialog = $("prDialog");
@@ -1359,24 +1362,40 @@ async function openPRDialog() {
       event.preventDefault();
       if ($("prSubmit").disabled) return;
       showError("prError", "");
+      const controller = new AbortController();
+      prSubmission = controller;
+      const slow = setTimeout(() => {
+        $("prStatus").textContent = "Still waiting for Git or the repository host. You can cancel and keep your draft.";
+      }, 10000);
+      const timeout = setTimeout(() => controller.abort("timeout"), 120000);
       setDialogBusy("prSubmit", true, "Creating…");
-      $("prCancel").disabled = true;
+      $("prTitle").readOnly = $("prBody").readOnly = true;
       try {
-        const updated = await post(path + "/workflow", {
-          action: "pr", base: draft.base, title: $("prTitle").value.trim(),
-          body: $("prBody").value, body_set: true, expected_head: draft.head_sha,
+        const updated = await api(path + "/workflow", {
+          method: "POST", signal: controller.signal,
+          body: JSON.stringify({
+            action: "pr", base: draft.base, title: $("prTitle").value.trim(),
+            body: $("prBody").value, body_set: true, expected_head: draft.head_sha,
+          }),
         });
-        if (draftSelection !== selection) return;
+        if (draftSelection !== selection || path !== taskPath()) return;
         dialog.close();
-        if (taskPath() !== path) return;
         state.task = updated;
         toast("PR #" + updated.pr_number + " ready", "ok");
-        await loadTasks();
         renderStatusRow();
+        void loadTasks();
       } catch (err) {
-        if (draftSelection === selection) showError("prError", err.message);
+        if (draftSelection !== selection) return;
+        const reason = controller.signal.reason === "timeout" ? "timed out" : "canceled";
+        showError("prError", controller.signal.aborted
+          ? "Submission " + reason + ". A push or PR may have completed. Check the branch before retrying."
+          : err.message);
       } finally {
-        $("prCancel").disabled = false;
+        clearTimeout(slow);
+        clearTimeout(timeout);
+        prSubmission = null;
+        $("prStatus").textContent = "";
+        $("prTitle").readOnly = $("prBody").readOnly = false;
         setDialogBusy("prSubmit", false, "Push and create PR");
       }
     };
@@ -2120,9 +2139,15 @@ $("switchConfirm").addEventListener("click", confirmSwitch);
 $("switchAgent").addEventListener("change", updateSwitchHint);
 $("switchMode").addEventListener("change", updateSwitchHint);
 
-$("prCancel").addEventListener("click", () => $("prDialog").close());
+$("prCancel").addEventListener("click", () => {
+  if (prSubmission) prSubmission.abort();
+  else $("prDialog").close();
+});
 $("prDialog").addEventListener("cancel", (event) => {
-  if ($("prSubmit").disabled) event.preventDefault();
+  if (prSubmission) {
+    event.preventDefault();
+    prSubmission.abort();
+  }
 });
 $("notesClose").addEventListener("click", () => $("notesDialog").close());
 $("notesCancel").addEventListener("click", () => $("notesDialog").close());

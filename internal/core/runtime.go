@@ -12,6 +12,7 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/google/uuid"
+	"golang.org/x/sync/semaphore"
 
 	"github.com/mmoehabb/maestro/internal/agent"
 	"github.com/mmoehabb/maestro/internal/forge"
@@ -52,10 +53,10 @@ const handoffStartupWindow = 2 * time.Second
 type Runtime struct {
 	Service     *TaskService
 	Events      chan Event
-	gate        sync.RWMutex
+	gate        *semaphore.Weighted
 	mu          sync.Mutex
 	panes       map[int64]*running
-	locks       map[int64]*sync.Mutex
+	locks       map[int64]*semaphore.Weighted
 	closed      bool
 	wg          sync.WaitGroup
 	operations  sync.WaitGroup
@@ -82,13 +83,20 @@ func (s *TaskService) OpenRuntime() (*Runtime, error) {
 		return "", fmt.Errorf("git credentials required; retry the action in Maestro or unlock the SSH key with ssh-add")
 	})
 	pollRepo, pollErr := forge.ParseRemote(s.Repo.Remote, s.Config.GitLab.Host, s.Config.Codeberg.Host)
-	r := &Runtime{Service: s, Events: make(chan Event, 128), panes: map[int64]*running{}, locks: map[int64]*sync.Mutex{}, ctx: ctx, cancel: cancel, pollEnabled: pollErr == nil && s.Forge != nil, pollRepo: pollRepo, pollCleanup: s.Config.Git.Cleanup}
+	r := &Runtime{Service: s, Events: make(chan Event, 128), panes: map[int64]*running{}, gate: semaphore.NewWeighted(projectWeight), locks: map[int64]*semaphore.Weighted{}, ctx: ctx, cancel: cancel, pollEnabled: pollErr == nil && s.Forge != nil, pollRepo: pollRepo, pollCleanup: s.Config.Git.Cleanup}
 	r.wg.Add(1)
 	go r.poll()
 	return r, nil
 }
 
+// Project-wide operations take every permit. Task operations share the gate.
+const projectWeight = 1 << 62
+
 func (r *Runtime) operation(id int64) (func(), error) {
+	return r.operationContext(context.Background(), id)
+}
+
+func (r *Runtime) operationContext(ctx context.Context, id int64) (func(), error) {
 	r.mu.Lock()
 	if r.closed {
 		r.mu.Unlock()
@@ -96,24 +104,27 @@ func (r *Runtime) operation(id int64) (func(), error) {
 	}
 	lock := r.locks[id]
 	if lock == nil {
-		lock = &sync.Mutex{}
+		lock = semaphore.NewWeighted(1)
 		r.locks[id] = lock
 	}
 	r.operations.Add(1)
 	r.mu.Unlock()
+	weight := int64(1)
 	if id == 0 {
-		r.gate.Lock()
-	} else {
-		r.gate.RLock()
+		weight = projectWeight
 	}
-	lock.Lock()
+	if err := r.gate.Acquire(ctx, weight); err != nil {
+		r.operations.Done()
+		return nil, err
+	}
+	if err := lock.Acquire(ctx, 1); err != nil {
+		r.gate.Release(weight)
+		r.operations.Done()
+		return nil, err
+	}
 	return func() {
-		lock.Unlock()
-		if id == 0 {
-			r.gate.Unlock()
-		} else {
-			r.gate.RUnlock()
-		}
+		lock.Release(1)
+		r.gate.Release(weight)
 		r.operations.Done()
 	}, nil
 }
